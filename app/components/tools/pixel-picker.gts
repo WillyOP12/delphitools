@@ -1,10 +1,11 @@
 import Component from '@glimmer/component';
 import { cached, tracked } from '@glimmer/tracking';
-import { fn } from '@ember/helper';
+import { fn, hash } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import { htmlSafe } from '@ember/template';
 import { isDestroying, registerDestructor } from '@ember/destroyable';
+import { LinkTo } from '@ember/routing';
 import type Owner from '@ember/owner';
 import { modifier } from 'ember-modifier';
 import CanonButton from 'delphicanon/components/canon-button';
@@ -26,9 +27,15 @@ import {
 import { reducedMotion } from 'delphicanon/lib/motion';
 import type CanonToastService from 'delphicanon/services/canon-toast';
 import { IconSvg } from 'delphitools-v2/components/icon';
-import { getColourName } from 'delphitools-v2/lib/colour-names';
+import { shownColourName } from 'delphitools-v2/lib/colour-names';
 import { COLOUR_NOTATIONS } from 'delphitools-v2/lib/colour-notation';
 import { carryColour } from 'delphitools-v2/lib/colour-query';
+import { getSetting } from 'delphitools-v2/lib/settings/store';
+import {
+	apcaTargets,
+	lcFigure,
+	lightness,
+} from 'delphitools-v2/components/tools/contrast-checker/contrast';
 import filePaste, { matchesAccept } from 'delphitools-v2/modifiers/file-paste';
 import type ColourNotationService from 'delphitools-v2/services/colour-notation';
 import { drawnSample } from 'delphitools-v2/components/tools/image-compressor/sample';
@@ -39,6 +46,10 @@ import {
 	type Point,
 } from 'delphitools-v2/components/tools/pixel-picker/geometry';
 import Picture from 'delphitools-v2/components/tools/pixel-picker/picture';
+import {
+	MAX_COLOURS,
+	MIN_COLOURS,
+} from 'delphitools-v2/components/tools/palette-genny/palette';
 import 'delphicanon/components/canon-colour-card.css';
 import './pixel-picker/pixel-picker.css';
 
@@ -48,6 +59,7 @@ const loupeSide = loupeRadius * 2 + 1;
 const Trash = <template><IconSvg @name="trash-2" /></template>;
 const Copy = <template><IconSvg @name="copy" /></template>;
 const Remove = <template><IconSvg @name="x" /></template>;
+const Palette = <template><IconSvg @name="palette" /></template>;
 const Eyedropper = <template><IconSvg @name="pipette" /></template>;
 
 const NOTE = 'Drag or tap to move the lens, then Pick to select the colour';
@@ -144,6 +156,10 @@ export default class PixelPicker extends Component {
 		return hex(this.sampled);
 	}
 
+	get hexText() {
+		return this.colourNotation.formatIn(this.hex, 'hex');
+	}
+
 	get p3() {
 		const context = this.image?.p3;
 		if (!context) return undefined;
@@ -166,7 +182,7 @@ export default class PixelPicker extends Component {
 	}
 
 	get name() {
-		return getColourName(this.hex);
+		return shownColourName(this.hex);
 	}
 
 	get value() {
@@ -174,7 +190,7 @@ export default class PixelPicker extends Component {
 	}
 
 	get reading() {
-		return `${this.name}, ${this.value}`;
+		return [this.name, this.value].filter(Boolean).join(', ');
 	}
 
 	get notationLabel() {
@@ -194,16 +210,23 @@ export default class PixelPicker extends Component {
 	}
 
 	get inks() {
+		const apca = getSetting('colour.contrastMethod') === 'apca';
 		return [1, 0].map((level) => {
-			const ratio = contrastRatio(this.sampled, [
-				level,
-				level,
-				level,
-			]);
+			const ink: Rgb = [level, level, level];
+			let figure: string, weak: boolean;
+			if (apca) {
+				const lc = lightness(ink, this.sampled);
+				figure = `Lc ${lcFigure(lc)}`;
+				weak = Math.abs(lc) < apcaTargets[0]!.ratio;
+			} else {
+				const ratio = contrastRatio(this.sampled, ink);
+				figure = contrastFigure(ratio);
+				weak = ratio < contrastLevels.aa;
+			}
 			return {
-				figure: contrastFigure(ratio),
+				figure,
 				style: htmlSafe(
-					`color: ${level ? 'white' : 'black'}; opacity: ${ratio < contrastLevels.aa ? 0.45 : 1}`,
+					`color: ${level ? 'white' : 'black'}; opacity: ${weak ? 0.45 : 1}`,
 				),
 			};
 		});
@@ -228,7 +251,7 @@ export default class PixelPicker extends Component {
 		return this.picks.map((pick, index) => ({
 			pick,
 			index,
-			name: getColourName(pick.hex),
+			name: shownColourName(pick.hex),
 			value: this.colourNotation.format(pick.hex),
 			swatch: htmlSafe(`background: ${pick.hex}`),
 			lit: pick.pixel.x === x && pick.pixel.y === y,
@@ -237,6 +260,19 @@ export default class PixelPicker extends Component {
 
 	get noPicks() {
 		return this.picks.length === 0;
+	}
+
+	get gennyHexes() {
+		const unique = [...new Set(this.picks.map((pick) => pick.hex))];
+		return unique.slice(0, MAX_COLOURS);
+	}
+
+	get canOpenGenny() {
+		return this.gennyHexes.length >= MIN_COLOURS;
+	}
+
+	get gennyColours() {
+		return this.gennyHexes.map((value) => value.slice(1)).join(',');
 	}
 
 	get carried() {
@@ -276,6 +312,8 @@ export default class PixelPicker extends Component {
 	remove = (index: number) => {
 		this.picks = this.picks.filter((_, i) => i !== index);
 	};
+
+	copyAll = () => this.copy(this.rows.map((row) => row.value).join(', '));
 
 	clearPicks = () => (this.picks = []);
 
@@ -465,7 +503,7 @@ export default class PixelPicker extends Component {
 							{{#if this.showsHex}}
 								<CanonValueLine
 									@label="HEX"
-									@value={{this.hex}}
+									@value={{this.hexText}}
 								/>
 							{{/if}}
 						</div>
@@ -554,7 +592,42 @@ export default class PixelPicker extends Component {
 									picked</p>
 							{{/unless}}
 						</div>
-						<CanonGrid>
+						<CanonGrid @columns={{3}}>
+							<CanonButton
+								class="pp-copy-all"
+								@kind="cell"
+								@text="Copy All"
+								@icon={{Copy}}
+								@disabled={{this.noPicks}}
+								@onClick={{this.copyAll}}
+							/>
+							{{#if
+								this.canOpenGenny
+							}}
+								<LinkTo
+									class="pp-open"
+									@route="tools.tool"
+									@model="palette-genny"
+									@query={{hash
+										colors=this.gennyColours
+									}}
+								>
+									<IconSvg
+										@name="palette"
+									/>
+									Open in
+									Palette
+									Generator
+								</LinkTo>
+							{{else}}
+								<CanonButton
+									class="pp-open"
+									@kind="cell"
+									@text="Open in Palette Generator"
+									@icon={{Palette}}
+									@disabled={{true}}
+								/>
+							{{/if}}
 							<CanonButton
 								class="pp-clear"
 								@kind="cell"

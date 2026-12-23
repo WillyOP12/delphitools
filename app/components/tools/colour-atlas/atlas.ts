@@ -13,10 +13,17 @@ import {
 	type Rgb,
 } from 'delphicanon/lib/colour';
 import { solidSpaces, type SolidSpace } from 'delphicanon/lib/colour-space';
+import {
+	apcaUses,
+	lcFigure,
+	lightness,
+	meets,
+} from 'delphitools-v2/components/tools/contrast-checker/contrast';
 import { maxOklchChroma } from 'delphitools-v2/lib/colour-maths';
 import {
 	COLOUR_NOTATIONS,
 	formatColour,
+	type ColourFormatOptions,
 	type ColourNotation,
 } from 'delphitools-v2/lib/colour-notation';
 import { detectColour } from 'delphitools-v2/lib/colour-parse';
@@ -48,12 +55,12 @@ export function readColour(text: string): Rgb | undefined {
 }
 
 /** The notations rows of ColourAtlasEngine, in the header selector's formats. */
-export function notationLines(colour: Rgb) {
+export function notationLines(colour: Rgb, options: ColourFormatOptions = {}) {
 	const code = hex(colour);
 	return [
 		...COLOUR_NOTATIONS.map((n) => ({
 			label: n.label,
-			value: formatColour(code, n.id),
+			value: formatColour(code, n.id, options),
 		})),
 		{
 			label: 'Luminance',
@@ -80,21 +87,42 @@ export function gamutTiles(colour: Rgb) {
 const white: Rgb = [1, 1, 1];
 const black: Rgb = [0, 0, 0];
 
-export function contrastRows(colour: Rgb) {
+// body text, large text, controls
+const apcaLamps = apcaUses.slice(0, 3);
+
+function measure(colour: Rgb, ground: Rgb, apca: boolean) {
+	if (apca) {
+		const lc = lightness(colour, ground);
+		return {
+			ratio: `Lc ${lcFigure(lc)}`,
+			lamps: apcaLamps.map((use) => ({
+				label: use.name.split(' ')[0]!,
+				on: meets(use, lc),
+			})),
+		};
+	}
+	const ratio = contrastRatio(colour, ground);
+	return {
+		ratio: `${contrastFigure(ratio)}:1`,
+		lamps: [
+			{ label: 'AA', on: ratio >= contrastLevels.aa },
+			{ label: 'AAA', on: ratio >= contrastLevels.aaa },
+			{ label: 'Large', on: ratio >= contrastLevels.aaLarge },
+		],
+	};
+}
+
+/** `apca` measures signed APCA Lc of the colour as text on each ground. */
+export function contrastRows(colour: Rgb, apca = false) {
 	return [
 		{ ground: white, against: 'on white' },
 		{ ground: black, against: 'on black' },
 	].map(({ ground, against }) => {
-		const ratio = contrastRatio(clamped(colour), ground);
-		const lamps = [
-			{ label: 'AA', on: ratio >= contrastLevels.aa },
-			{ label: 'AAA', on: ratio >= contrastLevels.aaa },
-			{ label: 'Large', on: ratio >= contrastLevels.aaLarge },
-		];
+		const { ratio, lamps } = measure(clamped(colour), ground, apca);
 		return {
 			against,
 			white: ground === white,
-			ratio: `${contrastFigure(ratio)}:1`,
+			ratio,
 			lamps,
 			passed: lamps
 				.filter((lamp) => lamp.on)

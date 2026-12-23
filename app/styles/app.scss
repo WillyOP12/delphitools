@@ -4,6 +4,8 @@
 @use "substrata/canvas";
 @use "substrata/shared";
 @use "substrata/shell";
+@use "themes";
+@use "prefs";
 
 // open sans pinned wdth 75, wght 400–700
 @font-face {
@@ -46,8 +48,27 @@
 	font-display: swap;
 }
 
+// system serif lacks these
+@font-face {
+	font-family: "dt maths signs";
+	src:
+		local("STIX Two Math"), local("STIXTwoMath-Regular"),
+		local("Cambria Math");
+	unicode-range:
+		U+00AC, U+0237, U+03D1, U+03D5-03D6, U+03F0-03F1, U+03F5,
+		U+2026, U+2032-2033, U+2100-214F, U+2190, U+2194, U+21A6,
+		U+21D0, U+21D2, U+21D4, U+2200, U+2202-2205, U+2207-2209,
+		U+220B, U+2213, U+2216-2218, U+221D, U+2223, U+2225,
+		U+2227-222A, U+2234-2235, U+223C, U+2243, U+2245, U+2254,
+		U+2261-2262, U+226A-226B, U+2282-2287, U+2295, U+2297, U+22A2,
+		U+22A4-22A5, U+22A8, U+22EF, U+1D400-1D7FF;
+}
+
 html:root {
 	--canon-font: "Open Sans Condensed", system-ui, sans-serif;
+	--canon-math-font:
+		"dt maths signs", ui-serif, "New York", "Iowan Old Style",
+		georgia, "Times New Roman", serif;
 	--canon-mono-font: #{crayon.font-family("mono")};
 	--canon-text-title2: 22px;
 	--canon-text-title3: 20px;
@@ -95,13 +116,10 @@ textarea {
 	--background: oklch(0.97 0.02 90);
 	--foreground: oklch(0.25 0.05 140);
 	--card: oklch(0.98 0.015 90);
-	--card-foreground: oklch(0.25 0.05 140);
 	--popover: oklch(0.98 0.015 90);
-	--popover-foreground: oklch(0.25 0.05 140);
 	--primary: oklch(0.45 0.12 145);
 	--primary-foreground: oklch(0.97 0.02 90);
 	--secondary: oklch(0.94 0.025 90);
-	--secondary-foreground: oklch(0.35 0.08 145);
 	--muted: oklch(0.93 0.02 90);
 	--muted-foreground: oklch(0.5 0.04 140);
 	--accent: oklch(0.91 0.04 95);
@@ -116,26 +134,18 @@ textarea {
 	--chart-4: oklch(0.5 0.08 200);
 	--chart-5: oklch(0.55 0.1 120);
 	--sidebar: oklch(0.96 0.025 92);
-	--sidebar-foreground: oklch(0.25 0.05 140);
 	--sidebar-primary: oklch(0.45 0.12 145);
-	--sidebar-primary-foreground: oklch(0.97 0.02 90);
 	--sidebar-accent: oklch(0.91 0.04 95);
-	--sidebar-accent-foreground: oklch(0.35 0.08 145);
-	--sidebar-border: oklch(0.88 0.03 95);
-	--sidebar-ring: oklch(0.45 0.12 145);
 }
 
 .dark {
 	--background: oklch(0.18 0.03 145);
 	--foreground: oklch(0.92 0.025 90);
 	--card: oklch(0.22 0.035 145);
-	--card-foreground: oklch(0.92 0.025 90);
 	--popover: oklch(0.22 0.035 145);
-	--popover-foreground: oklch(0.92 0.025 90);
 	--primary: oklch(0.75 0.1 95);
 	--primary-foreground: oklch(0.2 0.04 145);
 	--secondary: oklch(0.25 0.035 145);
-	--secondary-foreground: oklch(0.88 0.02 90);
 	--muted: oklch(0.25 0.03 145);
 	--muted-foreground: oklch(0.65 0.04 100);
 	--accent: oklch(0.28 0.04 145);
@@ -150,13 +160,8 @@ textarea {
 	--chart-4: oklch(0.6 0.06 200);
 	--chart-5: oklch(0.65 0.08 120);
 	--sidebar: oklch(0.2 0.035 145);
-	--sidebar-foreground: oklch(0.92 0.025 90);
 	--sidebar-primary: oklch(0.75 0.1 95);
-	--sidebar-primary-foreground: oklch(0.2 0.04 145);
 	--sidebar-accent: oklch(0.28 0.04 145);
-	--sidebar-accent-foreground: oklch(0.88 0.02 90);
-	--sidebar-border: oklch(0.3 0.04 145);
-	--sidebar-ring: oklch(0.75 0.1 95);
 }
 
 // the Garbajtools green; light mode darkens it to 5.9:1 on the background
@@ -166,8 +171,6 @@ html.halloween:root {
 	--primary: rgb(63 106 2);
 	--primary-foreground: color(srgb 0.98 0.961 0.902);
 	--sidebar-primary: rgb(63 106 2);
-	--sidebar-primary-foreground: color(srgb 0.98 0.961 0.902);
-	--sidebar-ring: rgb(63 106 2);
 }
 
 html.halloween.dark:root {
@@ -176,8 +179,6 @@ html.halloween.dark:root {
 	--primary: rgb(126 211 3);
 	--primary-foreground: rgb(12 26 0);
 	--sidebar-primary: rgb(126 211 3);
-	--sidebar-primary-foreground: rgb(12 26 0);
-	--sidebar-ring: rgb(126 211 3);
 }
 
 html {
@@ -218,239 +219,18 @@ body {
 	border-radius: 0 !important;
 }
 
-.dt-editor {
-	outline: none;
-	min-height: 60vh;
-	line-height: 1.7;
-	color: var(--foreground);
-}
-
-.dt-editor :first-child {
-	margin-top: 0;
-}
-
-.dt-editor > * + * {
-	margin-top: 2em;
-}
-
-.dt-editor > :is(h1, h2, h3, h4, h5, h6) + * {
-	margin-top: 3.5em;
-}
-
-.dt-editor h1 {
-	font-size: 1.7em;
-	font-weight: 700;
-	line-height: 1.2;
-}
-
-.dt-editor h2 {
-	font-size: 1.4em;
-	font-weight: 700;
-	line-height: 1.25;
-}
-
-.dt-editor h3 {
-	font-size: 1.2em;
-	font-weight: 700;
-}
-
-.dt-editor h4,
-.dt-editor h5,
-.dt-editor h6 {
-	font-weight: 700;
-}
-
-.dt-editor ul {
-	list-style: disc;
-	padding-left: 1.5em;
-}
-
-.dt-editor ol {
-	list-style: decimal;
-	padding-left: 1.5em;
-}
-
-.dt-editor li {
-	margin: 0.1em 0;
-}
-
-.dt-editor li > p {
-	margin: 0;
-}
-
-.dt-editor blockquote {
-	padding-left: 1em;
-	border-left: 2px solid var(--border);
-	color: var(--muted-foreground);
-}
-
-.dt-editor pre {
-	background: var(--muted);
-	padding: 0.75em 1em;
-	border-radius: 8px;
-	white-space: pre-wrap;
-	font-size: 0.9em;
-}
-
-.dt-editor :not(pre) > code {
-	background: var(--muted);
-	padding: 0.1em 0.35em;
-	border-radius: 4px;
-	font-size: 0.92em;
-}
-
-.dt-editor a {
-	color: var(--primary);
-	text-decoration: underline;
-	text-underline-offset: 2px;
-}
-
-.dt-editor hr {
-	border: none;
-	border-top: 1px solid var(--border);
-	margin: 1.2em 0;
-}
-
-.dt-editor s {
-	text-decoration-color: var(--muted-foreground);
-}
-
-.dt-editor .task-list-item {
-	list-style: none;
-	display: flex;
-	gap: 0.45em;
-}
-
-.dt-editor .task-checkbox {
-	flex-shrink: 0;
-	cursor: pointer;
-	user-select: none;
-}
-
-.dt-editor .task-content {
-	flex: 1;
-	min-width: 0;
-}
-
-.dt-editor .task-content > * {
-	margin: 0;
-}
-
-.dt-editor {
-	counter-reset: dt-footnote;
-}
-
-.dt-editor footnote {
-	position: relative;
-	cursor: pointer;
-	counter-increment: dt-footnote;
-}
-
-.dt-editor footnote::after {
-	content: counter(dt-footnote);
-	vertical-align: super;
-	font-size: 0.7em;
-	color: var(--primary);
-	padding: 0 0.1em;
-}
-
-.dt-editor footnote.ProseMirror-selectednode::after {
-	font-weight: 700;
-	outline: 2px solid var(--primary);
-	border-radius: 3px;
-}
-
-.footnote-tooltip {
-	position: absolute;
-	z-index: 30;
-	top: calc(1.4em);
-	left: -1em;
-	width: 22rem;
-	max-width: 80vw;
-	background: var(--card);
-	border: 1px solid var(--border);
-	border-radius: 8px;
-	padding: 0.6em 0.8em;
-	box-shadow: 0 8px 28px rgb(0 0 0 / 35%);
-	font-size: 0.92em;
-	line-height: 1.5;
-}
-
-.footnote-tooltip .ProseMirror {
-	outline: none;
-	min-height: 1.5em;
-}
-
-.footnote-tooltip .ProseMirror > * + * {
-	margin-top: 0.5em;
-}
-
-// no table margin; block-gap spaces
-.dt-editor table {
-	border-collapse: collapse;
-	table-layout: fixed;
-	width: 100%;
-}
-
-.dt-editor table th,
-.dt-editor table td {
-	border: 1px solid var(--border);
-	padding: 0.4em 0.6em;
-	vertical-align: top;
-	text-align: left;
-	position: relative;
-}
-
-.dt-editor table th {
-	background: var(--muted);
-	font-weight: 700;
-}
-
-.dt-editor table th > *,
-.dt-editor table td > * {
-	margin: 0;
-}
-
-.dt-editor table .selectedCell::after {
-	background: color-mix(in oklch, var(--primary) 20%, transparent);
-}
-
-.dt-editor .column-resize-handle {
-	background: var(--primary);
-}
-
-.dt-editor .dt-empty {
-	position: relative;
-}
-
-.dt-editor .dt-empty::before {
-	content: attr(data-placeholder);
-	position: absolute;
-	inset-inline: 0;
-	top: 0;
-	color: var(--muted-foreground);
-	opacity: 0.4;
-	pointer-events: none;
-}
-
-.dt-editor a:hover {
-	text-decoration-thickness: 2px;
-}
-
-.dt-editor blockquote {
-	font-style: italic;
-	border-left-color: var(--primary);
-}
-
-.dt-editor pre {
-	border: 1px solid var(--border);
-}
-
-.dt-editor li::marker {
-	color: var(--muted-foreground);
-}
-
 // NEXT_PUBLIC_PRIDE, auto-on june
+
+$pride-rainbow: linear-gradient(
+	90deg,
+	#e40303,
+	#ff8c00,
+	#ffed00,
+	#008026,
+	#004dff,
+	#750787,
+	#e40303
+);
 
 // @supports guard, stroke for legibility
 .pride-wordmark {
@@ -459,16 +239,7 @@ body {
 
 @supports ((-webkit-background-clip: text) or (background-clip: text)) {
 	.pride-wordmark {
-		background: linear-gradient(
-			90deg,
-			#e40303,
-			#ff8c00,
-			#ffed00,
-			#008026,
-			#004dff,
-			#750787,
-			#e40303
-		);
+		background: $pride-rainbow;
 		background-size: 200% auto;
 		-webkit-background-clip: text;
 		background-clip: text;
@@ -506,6 +277,23 @@ body {
 			#f5a9b8,
 			#5bcefa
 		);
+	}
+}
+
+.dt-brand.pride-rule {
+	border-block-end-color: transparent;
+	background: $pride-rainbow 0 100% / 200% var(--canon-frame) repeat-x
+		border-box;
+	animation: pride-rule-flow 6s linear infinite;
+
+	@media (prefers-reduced-motion: reduce) {
+		animation: none;
+	}
+}
+
+@keyframes pride-rule-flow {
+	to {
+		background-position: 200% 100%;
 	}
 }
 
@@ -1346,7 +1134,10 @@ body {
 .dt-brand {
 	@include crayon.hstack(2);
 
-	align-items: center;
+	align-items: flex-end;
+	justify-content: space-between;
+	padding-block-end: 8px;
+	border-block-end: var(--canon-frame) solid var(--canon-primary);
 	color: inherit;
 	text-decoration: none;
 
@@ -1358,8 +1149,9 @@ body {
 
 .dt-brand-logo {
 	flex-shrink: 0;
-	width: crayon.size(10);
-	height: crayon.size(10);
+	order: 1;
+	width: crayon.size(11);
+	height: crayon.size(11);
 	border: var(--canon-frame) solid var(--canon-primary);
 }
 
@@ -1367,12 +1159,15 @@ body {
 	display: flex;
 	min-width: 0;
 	flex-direction: column;
-	gap: crayon.size(0.5);
+	gap: crayon.size(1);
 	line-height: 1;
 }
 
 .dt-brand-name {
-	font-weight: var(--canon-weight-semibold);
+	font-size: 30px;
+	font-weight: var(--canon-weight-bold);
+	font-style: italic;
+	line-height: 0.9;
 }
 
 .dt-brand-sub {
@@ -1385,7 +1180,8 @@ body {
 }
 
 .dt-brand:hover {
-	.dt-brand-tagline {
+	.dt-brand-tagline,
+	.dt-brand-version {
 		display: none;
 	}
 
@@ -1459,6 +1255,108 @@ body {
 	border: var(--canon-hairline) solid var(--canon-border);
 	font: inherit;
 	font-size: var(--canon-text-caption);
+}
+
+// shared with suite-box
+:is(.dt-suite, .dt-suite-row) {
+	&.is-errata {
+		--suite-ink: var(--canon-accent-secondary);
+	}
+
+	&.is-schemata {
+		--suite-ink: var(--canon-accent-tertiary);
+	}
+}
+
+.dt-suite-row {
+	--suite-ink: var(--canon-primary);
+
+	.canon-sidebar-row-icon {
+		background: var(--suite-ink);
+		color: var(--canon-primary-foreground);
+	}
+
+	.canon-sidebar-row-title {
+		color: var(--suite-ink);
+		font-weight: var(--canon-weight-bold);
+	}
+
+	&::after {
+		content: attr(data-kind);
+		font-size: 10px;
+		letter-spacing: 0.03em;
+		text-transform: uppercase;
+	}
+}
+
+.dt-nav-slide {
+	// hidden still scrolls when focus moves into the off-screen pane
+	overflow: clip;
+}
+
+.dt-nav-track {
+	display: flex;
+	align-items: flex-start;
+	width: 200%;
+	transition: translate var(--canon-sidebar-collapse) ease;
+
+	&.is-drilled {
+		translate: -50% 0;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		transition: none;
+	}
+}
+
+.dt-nav-pane {
+	display: flex;
+	flex-direction: column;
+	gap: var(--canon-frame);
+	width: 50%;
+	max-block-size: 100000px;
+	transition:
+		max-block-size 0s,
+		visibility 0s;
+}
+
+// collapse after the slide
+.dt-nav-track.is-drilled > .dt-nav-pane:first-child,
+.dt-nav-track:not(.is-drilled) > .dt-nav-pane:last-child {
+	max-block-size: 0;
+	overflow: hidden;
+	visibility: hidden;
+	transition-delay: var(--canon-sidebar-collapse);
+
+	@media (prefers-reduced-motion: reduce) {
+		transition-delay: 0s;
+	}
+}
+
+// kit row lacks slot
+:is(.dt-nav-drill, .dt-suite-row)::after {
+	position: absolute;
+	inset-block: 0;
+	inset-inline-end: 8px;
+	display: flex;
+	align-items: center;
+	color: var(--canon-muted-foreground);
+	pointer-events: none;
+}
+
+.dt-nav-drill::after {
+	content: attr(data-count) " ›";
+	font-size: var(--canon-text-caption);
+}
+
+.dt-nav-spacer {
+	block-size: calc(var(--canon-sidebar-row) / 2);
+	background: var(--canon-heading-background);
+}
+
+.dt-nav-back {
+	font-style: italic;
+	font-weight: var(--canon-weight-bold);
 }
 
 .dt-nav-empty {

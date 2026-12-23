@@ -17,8 +17,10 @@ import CanonStatus from 'delphicanon/components/canon-status';
 import CanonSwitch from 'delphicanon/components/canon-switch';
 import CanonValueLine from 'delphicanon/components/canon-value-line';
 import type CanonToastService from 'delphicanon/services/canon-toast';
+import { autoCopy } from 'delphitools-v2/lib/output-prefs';
 import { IconSvg } from 'delphitools-v2/components/icon';
 import { downloadText } from 'delphitools-v2/lib/download';
+import { getSetting } from 'delphitools-v2/lib/settings/store';
 import {
 	AMBIGUOUS_CHARS,
 	PASSPHRASE_MAX_WORDS,
@@ -125,6 +127,7 @@ export default class PasswordGennyTool extends Component {
 
 	constructor(owner: Owner, args: object) {
 		super(owner, args);
+		this.#startFromSettings();
 		const query = new URLSearchParams(window.location.search);
 		const length = Number(query.get('pwLength'));
 		if (length)
@@ -135,10 +138,37 @@ export default class PasswordGennyTool extends Component {
 			);
 		if (query.get('pwSymbols') === '0') this.symbols = false;
 		this.selected = Number(query.get('pwSelect')) || 0;
-		if (query.get('pwPhrase')) {
-			this.phrase = true;
-			queueMicrotask(() => void this.#ensureWordlist());
+		if (query.get('pwPhrase')) this.phrase = true;
+		if (this.phrase) {
+			queueMicrotask(() => void this.#ensureWordlist(false));
 		} else this.#fill();
+	}
+
+	#startFromSettings() {
+		const start = getSetting('tools.passwordDefaults');
+		this.phrase = start.phrase;
+		this.length = this.#clamp(
+			start.length,
+			PASSWORD_MIN_LENGTH,
+			PASSWORD_MAX_LENGTH,
+		);
+		// buildCharset throws with every class off
+		if (CLASSES.some((c) => start[c.key]))
+			for (const { key } of CLASSES) this[key] = start[key];
+		this.excludeAmbiguous = start.excludeAmbiguous;
+		this.words = this.#clamp(
+			start.words,
+			PASSPHRASE_MIN_WORDS,
+			PASSPHRASE_MAX_WORDS,
+		);
+		this.separator = Math.max(
+			0,
+			SEPARATORS.findIndex(
+				(s) => s.value === start.separator,
+			),
+		);
+		this.capitaliseFirst = start.capitaliseFirst;
+		this.trailingDigit = start.trailingDigit;
 	}
 
 	#clamp(value: number, min: number, max: number) {
@@ -238,10 +268,15 @@ export default class PasswordGennyTool extends Component {
 	}
 
 	regenerate = () => {
+		this.#refresh();
+		if (this.list.length) void autoCopy(this.list.join('\n'));
+	};
+
+	#refresh() {
 		this.fades = true;
 		this.scrambleKey += 1;
 		this.#fill();
-	};
+	}
 
 	#fill() {
 		if (this.phrase) {
@@ -273,7 +308,7 @@ export default class PasswordGennyTool extends Component {
 
 	retry = () => void this.#ensureWordlist();
 
-	async #ensureWordlist() {
+	async #ensureWordlist(copies = true) {
 		if (this.wordStatus === 'loading') return;
 		this.wordStatus = 'loading';
 		try {
@@ -288,7 +323,9 @@ export default class PasswordGennyTool extends Component {
 		}
 		if (this.isDestroyed) return;
 		this.wordStatus = 'ready';
-		if (this.phrase) this.regenerate();
+		if (!this.phrase) return;
+		if (copies) this.regenerate();
+		else this.#refresh();
 	}
 
 	setLength = (value: number) => {

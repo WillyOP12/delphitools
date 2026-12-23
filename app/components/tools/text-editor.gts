@@ -43,7 +43,9 @@ import {
 	countStats,
 } from 'delphitools-v2/components/tools/text-editor/marks';
 import * as ed from 'delphitools-v2/lib/editor/core';
+import '../../styles/tools/_text-editor.scss';
 import './text-editor/text-editor.css';
+import { lsRemove } from 'delphitools-v2/lib/local-storage';
 
 const DOC_KEY = 'delphitools-editor';
 const ACCEPT = acceptAttr(TEXT_ACCEPT);
@@ -455,11 +457,7 @@ export default class TextEditorTool extends Component {
 	#setUp(element: HTMLElement) {
 		this.choices = ed.blockChoices(ed.schema);
 
-		try {
-			localStorage.removeItem(DOC_KEY);
-		} catch {
-			// storage blocked: nothing to remove
-		}
+		lsRemove(DOC_KEY);
 		ed.clearStoredSettings();
 
 		let initialState = ed.EditorState.create({

@@ -48,6 +48,16 @@ module('Unit | Tool | colour-atlas', function () {
 		assert.strictEqual(onBlack!.passed, 'AA, Large');
 	});
 
+	test('APCA contrast rows give signed Lc and light body, large, controls', function (assert) {
+		const [onWhite, onBlack] = contrastRows(blue, true);
+		assert.strictEqual(onWhite!.ratio, 'Lc 63.8');
+		assert.strictEqual(onWhite!.passed, 'Large, Controls');
+		assert.strictEqual(onBlack!.ratio, 'Lc \u221237.7');
+		assert.strictEqual(onBlack!.passed, '');
+		const [black] = contrastRows([0, 0, 0], true);
+		assert.strictEqual(black!.passed, 'Body, Large, Controls');
+	});
+
 	test('harmonies rotate the HSL hue', function (assert) {
 		const complement = harmony(blue, harmonies[0]!.offsets);
 		assert.deepEqual(complement.map(hex), ['#3B82F6', '#F6AF3B']);
@@ -78,7 +88,7 @@ module('Unit | Tool | colour-atlas', function () {
 				'Achromatopsia',
 			],
 		);
-		assert.strictEqual(hex(cards[3]!.colour), '#7A7A7A');
+		assert.strictEqual(hex(cards[3]!.colour), '#858585');
 	});
 
 	test('readColour takes what the web field took', function (assert) {

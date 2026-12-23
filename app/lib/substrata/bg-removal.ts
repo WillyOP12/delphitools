@@ -3,9 +3,7 @@ import { getRaster } from './raster-cache';
 import { canvasToBlob } from './blobs';
 import { getPersistenceEnabled } from './persistence-pref';
 import { isIosWebKit } from 'delphitools-v2/lib/platform';
-
-// birefnet buffer limit
-const MODEL_ID = 'briaai/RMBG-1.4';
+import { getSetting } from 'delphitools-v2/lib/settings/store';
 
 export type MatteDevice = 'webgpu' | 'wasm';
 
@@ -126,14 +124,14 @@ function loadPipeline(): NonNullable<typeof pipePromise> {
 			const session_options = {
 				logSeverityLevel: 3,
 			} as const;
+			const model = getSetting('tools.bgRemovalModel');
 			const forced =
-				forceWasm ||
-				!!localStorage.getItem('substrata:forceWasm');
+				forceWasm || getSetting('tools.forceWasm');
 			if (!forced) {
 				try {
 					const pipe = (await pipeline(
 						'image-segmentation',
-						MODEL_ID,
+						model,
 						{
 							device: 'webgpu',
 							dtype: 'fp32',
@@ -150,7 +148,7 @@ function loadPipeline(): NonNullable<typeof pipePromise> {
 			}
 			const pipe = (await pipeline(
 				'image-segmentation',
-				MODEL_ID,
+				model,
 				{
 					device: 'wasm',
 					dtype: 'fp32',

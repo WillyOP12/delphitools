@@ -5,7 +5,7 @@ export interface HeroArt {
 	url?: string;
 }
 
-const ART: HeroArt[] = [
+export const ART: HeroArt[] = [
 	{
 		src: '/heroes/delphi.webp',
 		artist: 'delphi',
@@ -73,6 +73,12 @@ const ART: HeroArt[] = [
 		url: 'https://bsky.app/profile/glasswave.bsky.social',
 	},
 ];
+
+/** file basename: delphi, rowan-oats-1, ... */
+export const heroArtId = (art: HeroArt): string =>
+	art.src.replace(/^.*\//, '').replace(/\.\w+$/, '');
+
+export const HERO_ART_IDS = ART.map(heroArtId);
 
 // html.halloween is set by the boot script in index.html
 export const isHalloween = (): boolean =>

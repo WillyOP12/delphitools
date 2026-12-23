@@ -11,6 +11,11 @@ const browser = await puppeteer.launch({
   args: ["--window-size=1500,950"],
 });
 const page = await browser.newPage();
+await page.evaluateOnNewDocument(() => {
+	try {
+		localStorage.setItem("ls-allowed", "true");
+	} catch {}
+});
 await page.setViewport({ width: 1460, height: 900 });
 page.on("pageerror", (e) => console.log("PAGEERROR:", e.message));
 page.on("dialog", (d) => d.accept());
@@ -56,7 +61,7 @@ await page.evaluate(() => {
 await drag(1200, 800, 1600, 1200);
 // rulers default off (iOS); the guide drags out of the left one
 await page.evaluate(() => {
-  if (!JSON.parse(localStorage.getItem("substrata:guides") ?? "{}").rulers) window.__substrata.toggleGuidePref("rulers");
+  if (!JSON.parse(localStorage.getItem("dt:settings") ?? "{}").values?.["tools.substrataGuides"]?.rulers) window.__substrata.toggleGuidePref("rulers");
 });
 await sleep(300);
 // page coords, not scene

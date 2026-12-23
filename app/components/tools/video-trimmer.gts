@@ -15,8 +15,8 @@ import CanonStatus from 'delphicanon/components/canon-status';
 import { IconSvg } from 'delphitools-v2/components/icon';
 import filePaste from 'delphitools-v2/modifiers/file-paste';
 import { downloadBlob } from 'delphitools-v2/lib/download';
+import { outputFileName } from 'delphitools-v2/lib/output-prefs';
 import { formatBytes } from 'delphitools-v2/lib/image-compress';
-import { formatTimestamp } from 'delphitools-v2/lib/subtitles';
 import { VideoIntake } from 'delphitools-v2/lib/video';
 import { VIDEO_ACCEPT, acceptAttr } from 'delphitools-v2/lib/tools';
 import {
@@ -45,6 +45,7 @@ import Strips, {
 } from 'delphitools-v2/components/tools/media/strips';
 import Transport from 'delphitools-v2/components/tools/media/transport';
 import Trim, {
+	tc,
 	type TrimEdge,
 } from 'delphitools-v2/components/tools/media/trim';
 import {
@@ -59,7 +60,6 @@ import './media/media.css';
 
 const ACCEPT = acceptAttr(VIDEO_ACCEPT);
 const TRIM_ERROR = "Couldn't process. Try MP4, MOV or WEBM";
-const tc = (seconds: number) => formatTimestamp(seconds * 1000, '.');
 
 const editorHeight = 72;
 const tallest = 1.25;
@@ -213,7 +213,11 @@ export default class VideoTrimmer extends Component {
 	get fileName() {
 		const r = this.result;
 		if (!r) return '';
-		return `${this.baseName}-${tc(r.start).replace(/[:.]/g, '-')}.${r.ext}`;
+		return outputFileName(
+			this.baseName,
+			tc(r.start).replace(/[:.]/g, '-'),
+			r.ext,
+		);
 	}
 
 	get resultRow() {

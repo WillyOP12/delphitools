@@ -1,6 +1,6 @@
 // the canon pixel picker: picture, reticle, loupe, pointer and keyboard, picks, paste, drop
 
-import { BASE, launch, visit, check, finish, sleep } from './harness.mjs';
+import { BASE, launch, visit, check, finish, sleep, setSetting } from './harness.mjs';
 
 const { browser, page } = await launch();
 await page
@@ -164,15 +164,22 @@ await page.click('.pp-pick-remove');
 await sleep(200);
 rows = await page.$$eval('.pp-pick-value', (els) => els.map((e) => e.textContent.trim()));
 check('Remove drops the row', rows.join() === '#FF0000', rows.join());
+check('one pick: Open is a disabled button', await page.$eval('.pp-open', (el) => el.tagName === 'BUTTON' && el.disabled));
 await page.click('.pp-pick-button');
 await sleep(200);
 check('the Pick button picks', (await page.$$('.pp-pick')).length === 2);
+await page.click('.pp-copy-all');
+await sleep(200);
+const copiedAll = await page.evaluate(() => navigator.clipboard.readText());
+check('Copy All copies every value', copiedAll === '#FF0000, #0000FF', copiedAll);
+const openHref = await page.$eval('.pp-open', (el) => el.getAttribute('href') ?? '');
+check('two picks: Open links to the generator', /\/tools\/palette-genny\?colors=FF0000(,|%2C)0000FF$/i.test(openHref), openHref);
 await page.click('.pp-clear');
 await sleep(200);
 check('Clear empties the list', (await page.$$('.pp-pick')).length === 0);
 
 // header notation
-await page.evaluate(() => localStorage.setItem('colour-notation', 'hsv'));
+await setSetting(page, 'colour.notation', 'hsv');
 await visit(page, '/tools/pixel-picker?pickerImage&pickerPicks=10,10');
 await page.waitForSelector('.pp-pick', { timeout: 5000 });
 const notation = await page.evaluate(() => ({
@@ -183,7 +190,7 @@ const notation = await page.evaluate(() => ({
 check('the strip follows the header notation', notation.strip.startsWith('hsv('), notation.strip);
 check('the rows follow it', notation.row.startsWith('hsv('), notation.row);
 check('the card shows it with hex', notation.card.join() === 'HSV,HEX', notation.card.join());
-await page.evaluate(() => localStorage.removeItem('colour-notation'));
+await setSetting(page, 'colour.notation', undefined);
 
 // drop anywhere replaces; a non-image is ignored
 await paste('dropped.png', '.canon-split-main');
@@ -316,5 +323,38 @@ for (let i = 1; i <= 8; i++) await swipe.move(cardAt.x, cardAt.y - i * 25);
 await swipe.end();
 await sleep(600);
 check('touch: a drag on the settings scrolls the page', (await scrollSum()) > 0, String(await scrollSum()));
+
+// APCA: the ink figures on the card are Lc of white and black text on the sample
+const inks = async () => {
+	const figures = await page.$$eval('.pp-card .canon-colour-card-ink', (els) =>
+		els.map((e) => ({
+			figure: e.querySelector('.canon-colour-card-ratio').textContent.trim(),
+			opacity: getComputedStyle(e).opacity,
+		})),
+	);
+	return figures.map((f) => `${f.figure} @${f.opacity}`).join(' | ');
+};
+await page.setViewport({ width: 1400, height: 1000 });
+await page.evaluate(() => localStorage.setItem('ls-allowed', 'true'));
+await setSetting(page, 'colour.contrastMethod', 'apca');
+await visit(page, '/tools/pixel-picker');
+await paste('grid.png');
+await page.waitForSelector('.pp-source', { timeout: 5000 });
+await sleep(300);
+let ink = await inks();
+check('APCA: inks on #000000 are Lc \u2212107.8 and Lc 0.0', ink === 'Lc \u2212107.8 @1 | Lc 0.0 @0.45', ink);
+await page.focus('.pp-area');
+await page.keyboard.press('ArrowRight');
+await sleep(100);
+ink = await inks();
+check('APCA: on #808080 both stay below Lc 75 and dim', ink === 'Lc \u221272.3 @0.45 | Lc 37.1 @0.45', ink);
+await setSetting(page, 'colour.contrastMethod', 'wcag2');
+await visit(page, '/tools/pixel-picker');
+await paste('grid.png');
+await page.waitForSelector('.pp-source', { timeout: 5000 });
+await sleep(300);
+ink = await inks();
+check('WCAG: inks on #000000 unchanged', ink === '21 @1 | 1 @0.45', ink);
+await setSetting(page, 'colour.contrastMethod', undefined);
 
 await finish(browser);

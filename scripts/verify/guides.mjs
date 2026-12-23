@@ -11,6 +11,11 @@ const browser = await puppeteer.launch({
   args: ["--window-size=1500,950"],
 });
 const page = await browser.newPage();
+await page.evaluateOnNewDocument(() => {
+	try {
+		localStorage.setItem("ls-allowed", "true");
+	} catch {}
+});
 await page.setViewport({ width: 1460, height: 900 });
 page.on("pageerror", (e) => console.log("PAGEERROR:", e.message));
 await page.goto(URL, { waitUntil: "networkidle0" });
@@ -46,7 +51,7 @@ const dragMouse = async (x0, y0, x1, y1) => {
 
 // rulers default off (iOS)
 await page.evaluate(() => {
-  if (!JSON.parse(localStorage.getItem("substrata:guides") ?? "{}").rulers) window.__substrata.toggleGuidePref("rulers");
+  if (!JSON.parse(localStorage.getItem("dt:settings") ?? "{}").values?.["tools.substrataGuides"]?.rulers) window.__substrata.toggleGuidePref("rulers");
 });
 await sleep(300);
 let px = await sampleTop(400, 10); // top band, clear of labels
@@ -115,7 +120,8 @@ const c2 = toPage(600 + 100 + 3 / vt[0], 400); // edge 3px past x=600
 await dragMouse(c1.x, c1.y, c2.x, c2.y);
 const ls = await layers();
 const rectLayer = ls[ls.length - 1];
-const leftEdge = rectLayer.scene.x - 100;
+const { box } = await page.evaluate(() => window.__substrata.selection());
+const leftEdge = rectLayer.scene.x - box.width / 2;
 check("snap: rect left edge snapped to guide x=600", leftEdge.toFixed(2), Math.abs(leftEdge - 600) < 0.5);
 
 await page.evaluate(() => window.__substrata.setTool("pieces", "primitives"));

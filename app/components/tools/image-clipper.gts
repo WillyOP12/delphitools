@@ -21,7 +21,9 @@ import { stem } from 'delphicanon/lib/files';
 import { reducedMotion, springEasing } from 'delphicanon/lib/motion';
 import type CanonToastService from 'delphicanon/services/canon-toast';
 import { IconSvg } from 'delphitools-v2/components/icon';
+import { whole } from 'delphitools-v2/lib/crop-rect';
 import { downloadBlob } from 'delphitools-v2/lib/download';
+import { outputFileName } from 'delphitools-v2/lib/output-prefs';
 import { downloadIcon, passAlong } from 'delphitools-v2/lib/flow-hooks';
 import filePaste, { matchesAccept } from 'delphitools-v2/modifiers/file-paste';
 import Drop from 'delphitools-v2/components/tools/media/drop';
@@ -62,8 +64,6 @@ interface Source {
 	pixels: Size;
 	kept: Rect | null;
 }
-
-const full = ({ width, height }: Size): Rect => ({ x: 0, y: 0, width, height });
 
 export default class ImageClipper extends Component {
 	@service('canon-toast') declare toast: CanonToastService;
@@ -262,7 +262,7 @@ export default class ImageClipper extends Component {
 			this.shownKept = kept;
 			return;
 		}
-		this.shownKept = full(pixels);
+		this.shownKept = whole(pixels);
 		this.#frame = requestAnimationFrame(() => {
 			this.#frame = requestAnimationFrame(() => {
 				this.springs = true;
@@ -334,7 +334,11 @@ export default class ImageClipper extends Component {
 			if (blob)
 				downloadBlob(
 					blob,
-					`${source.stem}-clipped.png`,
+					outputFileName(
+						source.stem,
+						'clipped',
+						'png',
+					),
 				);
 			else this.failure = ENCODE_FAILED;
 		} finally {

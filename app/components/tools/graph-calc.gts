@@ -25,7 +25,10 @@ import GraphTable, {
 	type Slide,
 } from 'delphitools-v2/components/tools/graph-calc/table';
 import { GraphView } from 'delphitools-v2/components/tools/graph-calc/view';
+import type { AngleMode } from 'delphitools-v2/components/tools/sci-calc/entry';
+import { getSetting } from 'delphitools-v2/lib/settings/store';
 import {
+	angleScale,
 	createEvaluator,
 	curveName,
 	decimal,
@@ -42,6 +45,7 @@ import {
 	stepTrace,
 	steps,
 	trig,
+	trigDegrees,
 	typed,
 	type Plane,
 	type Relation,
@@ -53,13 +57,21 @@ const rangeDelay = 600;
 
 const presets: {
 	title: string;
-	plane: (view: GraphView) => Plane | undefined;
+	plane: (view: GraphView, mode: AngleMode) => Plane | undefined;
 }[] = [
 	{ title: 'Standard', plane: () => standard },
-	{ title: 'Trig', plane: () => trig },
+	{
+		title: 'Trig',
+		plane: (_, mode) => (mode === 'deg' ? trigDegrees : trig),
+	},
 	{ title: 'Decimal', plane: () => decimal },
 	{ title: 'Square', plane: (view) => view.squaredPlane },
 ];
+
+const angles = [
+	{ text: 'DEG', mode: 'deg' },
+	{ text: 'RAD', mode: 'rad' },
+] as const;
 
 const toggles = ['Grid', 'Axes', 'Numbers'] as const;
 type Toggle = (typeof toggles)[number];
@@ -79,6 +91,8 @@ export default class GraphCalcTool extends Component {
 	@tracked step = 1;
 	@tracked slide: Slide = { id: 0, by: 0 };
 	@tracked mathReady = false;
+	@tracked angleMode: AngleMode =
+		getSetting('tools.angleUnit') === 'deg' ? 'deg' : 'rad';
 	@tracked shows: Record<Toggle, boolean> = {
 		Grid: true,
 		Axes: true,
@@ -125,7 +139,10 @@ export default class GraphCalcTool extends Component {
 			const source = plotted(curve.text);
 			const evaluate =
 				ready && source
-					? createEvaluator(source)
+					? createEvaluator(
+							source,
+							this.angleMode,
+						)
 					: null;
 			const empty = !curve.text.trim();
 			return {
@@ -139,6 +156,11 @@ export default class GraphCalcTool extends Component {
 	}
 
 	get plotCurves(): PlotCurve[] {
+		const unit = this.view.xUnit;
+		const shown = (evaluate: PlotCurve['evaluate']) =>
+			unit === 1
+				? evaluate
+				: (x: number) => evaluate(x / unit);
 		return this.rows.flatMap(({ curve, name, evaluate }) =>
 			curve.visible && evaluate
 				? [
@@ -146,7 +168,9 @@ export default class GraphCalcTool extends Component {
 							name,
 							colour: curve.colour,
 							relation: curve.relation,
-							evaluate,
+							evaluate: shown(
+								evaluate,
+							),
 						},
 					]
 				: [],
@@ -260,6 +284,7 @@ export default class GraphCalcTool extends Component {
 	};
 
 	typeTrace = (event: Event) => {
+		this.view.stopMotion();
 		this.traceDraft = (event.target as HTMLInputElement).value;
 		window.clearTimeout(this.#numberTyping);
 		this.#numberTyping = window.setTimeout(
@@ -269,6 +294,7 @@ export default class GraphCalcTool extends Component {
 	};
 
 	typeStep = (event: Event) => {
+		this.view.stopMotion();
 		this.stepDraft = (event.target as HTMLInputElement).value;
 		window.clearTimeout(this.#numberTyping);
 		this.#numberTyping = window.setTimeout(
@@ -279,7 +305,7 @@ export default class GraphCalcTool extends Component {
 
 	#commitTrace(ends: boolean) {
 		window.clearTimeout(this.#numberTyping);
-		const x = number(this.traceDraft ?? '');
+		const x = number(this.traceDraft ?? '', this.angleMode);
 		if (x !== undefined && x !== this.view.trace) {
 			this.view.setTrace(x, true);
 			this.slide = { id: this.slide.id + 1, by: 0 };
@@ -289,7 +315,7 @@ export default class GraphCalcTool extends Component {
 
 	#commitStep(ends: boolean) {
 		window.clearTimeout(this.#numberTyping);
-		const value = number(this.stepDraft ?? '');
+		const value = number(this.stepDraft ?? '', this.angleMode);
 		if (value !== undefined && value > 0)
 			this.step = Math.min(
 				Math.max(value, steps.min),
@@ -320,6 +346,7 @@ export default class GraphCalcTool extends Component {
 	}
 
 	typeRange = (field: RangeField, event: Event) => {
+		this.view.stopMotion();
 		this.rangeDrafts = {
 			...this.rangeDrafts,
 			[field]: (event.target as HTMLInputElement).value,
@@ -343,8 +370,14 @@ export default class GraphCalcTool extends Component {
 		const plane = this.view.plane;
 		if (!plane) return;
 		const shown = this.ranges;
-		const a = number(axis === 'x' ? shown.xMin : shown.yMin);
-		const b = number(axis === 'x' ? shown.xMax : shown.yMax);
+		const a = number(
+			axis === 'x' ? shown.xMin : shown.yMin,
+			this.angleMode,
+		);
+		const b = number(
+			axis === 'x' ? shown.xMax : shown.yMax,
+			this.angleMode,
+		);
 		const ok =
 			a !== undefined &&
 			b !== undefined &&
@@ -370,8 +403,31 @@ export default class GraphCalcTool extends Component {
 
 	preset = (index: number) => {
 		this.rangeDrafts = {};
-		const plane = presets[index]!.plane(this.view);
+		const plane = presets[index]!.plane(this.view, this.angleMode);
 		if (plane) this.view.setWindow(plane, true);
+	};
+
+	get angleItems() {
+		return angles.map((item) => ({
+			...item,
+			selected: item.mode === this.angleMode,
+		}));
+	}
+
+	setAngle = (mode: AngleMode) => {
+		if (mode === this.angleMode) return;
+		window.clearTimeout(this.#numberTyping);
+		window.clearTimeout(this.#rangeTyping);
+		this.traceDraft = undefined;
+		this.stepDraft = undefined;
+		this.rangeDrafts = {};
+		const factor = angleScale(mode);
+		this.angleMode = mode;
+		this.step = Math.min(
+			Math.max(this.step * factor, steps.min),
+			steps.max,
+		);
+		this.view.rescale(factor);
 	};
 
 	toggle = (name: Toggle, on: boolean) => {
@@ -645,6 +701,25 @@ export default class GraphCalcTool extends Component {
 								@onClick={{fn
 									this.preset
 									index
+								}}
+							/>
+						{{/each}}
+					</CanonGrid>
+					<CanonGrid
+						@columns={{2}}
+						class="graph-angles"
+					>
+						{{#each
+							this.angleItems
+							as |item|
+						}}
+							<CanonButton
+								@kind="segment"
+								@text={{item.text}}
+								@selected={{item.selected}}
+								@onClick={{fn
+									this.setAngle
+									item.mode
 								}}
 							/>
 						{{/each}}

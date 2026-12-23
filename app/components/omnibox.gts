@@ -16,7 +16,7 @@ import Icon, { IconSvg } from 'delphitools-v2/components/icon';
 import ToolGrid from 'delphitools-v2/components/tool-grid';
 import SuiteBox from 'delphitools-v2/components/suite-box';
 import {
-	homeFeatured,
+	featuredTools,
 	getToolById,
 	homeCategories,
 	type Tool,
@@ -29,8 +29,10 @@ import {
 	toolsForFile,
 	type OmniReading,
 } from 'delphitools-v2/lib/omni';
-import { HERO_ART, isHalloween } from 'delphitools-v2/lib/hero-art';
-import { shortcutKey } from 'delphitools-v2/lib/shortcut-key';
+import { HERO_ART, heroArtId, isHalloween } from 'delphitools-v2/lib/hero-art';
+import { orderCategories } from 'delphitools-v2/lib/favourites';
+import { getSetting } from 'delphitools-v2/lib/settings/store';
+import { matchesSearchShortcut } from 'delphitools-v2/components/app-sidebar';
 import { heroPatternStyle } from 'delphitools-v2/lib/icon-pattern';
 import WhatsNew from 'delphitools-v2/components/whats-new';
 import ChangelogPopup from 'delphitools-v2/components/changelog-popup';
@@ -58,6 +60,13 @@ interface OmniboxSignature {
 	};
 }
 
+/** a pinned art id, or a random piece; halloween art has no pinnable id */
+function startArtIndex(): number {
+	const pinned = getSetting('appearance.heroArt');
+	const index = HERO_ART.findIndex((art) => heroArtId(art) === pinned);
+	return index >= 0 ? index : Math.floor(Math.random() * HERO_ART.length);
+}
+
 function formatBytes(bytes: number): string {
 	if (bytes >= 1_048_576) return `${(bytes / 1_048_576).toFixed(1)} MB`;
 	if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`;
@@ -75,7 +84,7 @@ export default class Omnibox extends Component<OmniboxSignature> {
 	@tracked reading: OmniReading | null = null;
 	@tracked file: File | null = null;
 	@tracked fileTools: Tool[] = [];
-	@tracked artIndex = Math.floor(Math.random() * HERO_ART.length);
+	@tracked artIndex = startArtIndex();
 	heroPattern = isHalloween()
 		? undefined
 		: heroPatternStyle(allTools.map((tool) => tool.icon));
@@ -86,6 +95,29 @@ export default class Omnibox extends Component<OmniboxSignature> {
 	willDestroy() {
 		super.willDestroy();
 		clearTimeout(this.#readTimer);
+	}
+
+	get greatestHits() {
+		return getSetting('home.greatestHits');
+	}
+
+	get whatsNewPill() {
+		return getSetting('home.whatsNewPill');
+	}
+
+	get categories() {
+		return orderCategories(
+			homeCategories,
+			getSetting('drawer.categoryOrder'),
+		);
+	}
+
+	get hideHeroArt() {
+		return getSetting('appearance.hideHeroArt');
+	}
+
+	get showExperiments() {
+		return getSetting('drawer.showExperiments');
 	}
 
 	get art() {
@@ -102,6 +134,7 @@ export default class Omnibox extends Component<OmniboxSignature> {
 	}
 
 	get showArtBar() {
+		if (this.hideHeroArt) return false;
 		return this.canShuffle || !!this.art.artist;
 	}
 
@@ -176,10 +209,7 @@ export default class Omnibox extends Component<OmniboxSignature> {
 
 	focusKey = modifier((element: HTMLInputElement) => {
 		const onKeydown = (event: KeyboardEvent) => {
-			if (
-				(event.metaKey || event.ctrlKey) &&
-				shortcutKey(event) === 'k'
-			) {
+			if (matchesSearchShortcut(event)) {
 				event.preventDefault();
 				element.focus();
 				element.select();
@@ -197,6 +227,11 @@ export default class Omnibox extends Component<OmniboxSignature> {
 
 	#scheduleRead() {
 		clearTimeout(this.#readTimer);
+		if (!getSetting('home.pasteDetection')) {
+			this.#readToken++;
+			this.reading = null;
+			return;
+		}
 		this.#readTimer = setTimeout(() => {
 			void this.#read();
 		}, READ_DEFER_MS);
@@ -294,14 +329,22 @@ export default class Omnibox extends Component<OmniboxSignature> {
 
 	<template>
 		<header class="dt-hero">
-			<div class="dt-hero-pattern" aria-hidden="true">
-				<div style={{this.heroPattern}}></div>
-			</div>
-			<div class="dt-hero-pills">
-				<ChangelogPopup />
-				<WhatsNew />
-			</div>
-			<img src={{this.artSrc}} alt="" class="dt-hero-art" />
+			{{#unless this.hideHeroArt}}
+				<div class="dt-hero-pattern" aria-hidden="true">
+					<div style={{this.heroPattern}}></div>
+				</div>
+				<div class="dt-hero-pills">
+					<ChangelogPopup />
+					{{#if this.whatsNewPill}}
+						<WhatsNew />
+					{{/if}}
+				</div>
+				<img
+					src={{this.artSrc}}
+					alt=""
+					class="dt-hero-art"
+				/>
+			{{/unless}}
 			<h1 class="dt-sr-only">delphitools</h1>
 		</header>
 
@@ -479,6 +522,26 @@ export default class Omnibox extends Component<OmniboxSignature> {
 				</div>
 			{{/if}}
 
+			{{#if this.isIdle}}
+				<nav
+					class="dt-omni-shortcuts"
+					aria-label="More"
+				>
+					<LinkTo @route="workflows">
+						<Icon @name="workflow" />
+						Workflows
+					</LinkTo>
+					{{#if this.showExperiments}}
+						<LinkTo @route="experiments">
+							<Icon
+								@name="flask-conical"
+							/>
+							Experiments
+						</LinkTo>
+					{{/if}}
+				</nav>
+			{{/if}}
+
 			{{yield}}
 		</div>
 
@@ -518,16 +581,20 @@ export default class Omnibox extends Component<OmniboxSignature> {
 				{{if this.isFiltering 'is-dimmed'}}"
 		>
 
-			<section class="dt-section">
-				<CanonJumpHeading
-					@text="Greatest Hits"
-					@detail={{String homeFeatured.length}}
-				/>
-				<ToolGrid
-					@tools={{homeFeatured}}
-					class="is-featured"
-				/>
-			</section>
+			{{#if this.greatestHits}}
+				<section class="dt-section">
+					<CanonJumpHeading
+						@text="Greatest Hits"
+						@detail={{String
+							featuredTools.length
+						}}
+					/>
+					<ToolGrid
+						@tools={{featuredTools}}
+						class="is-featured"
+					/>
+				</section>
+			{{/if}}
 
 			<section class="dt-section">
 				<CanonJumpHeading
@@ -541,7 +608,7 @@ export default class Omnibox extends Component<OmniboxSignature> {
 				</div>
 			</section>
 
-			{{#each homeCategories as |category|}}
+			{{#each this.categories as |category|}}
 				<section class="dt-section">
 					<CanonJumpHeading
 						@text={{category.name}}

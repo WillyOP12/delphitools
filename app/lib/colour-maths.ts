@@ -1,5 +1,17 @@
 export type Triple = [number, number, number];
 
+/** A hue in 0..<360. */
+export const wrapped = (hue: number) => {
+	const turn = hue % 360;
+	return turn < 0 ? (turn + 360) % 360 : turn;
+};
+
+/** `decimals` places, without a minus on zero. */
+export function fixed(value: number, decimals: number): string {
+	const text = value.toFixed(decimals);
+	return /^-[0.]+$/.test(text) ? text.slice(1) : text;
+}
+
 export function hexToRgb(hex: string): Triple | null {
 	const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
 	if (!m) return null;
@@ -61,7 +73,8 @@ export function rgbToHsl(r: number, g: number, b: number): Triple {
 }
 
 export function hslToRgb(h: number, s: number, l: number): Triple {
-	h /= 360;
+	h = (h % 360) / 360;
+	if (h < 0) h += 1;
 	s /= 100;
 	l /= 100;
 
@@ -256,6 +269,54 @@ export function contrastRatio(one: string, two: string): number | null {
 		(Math.max(lumOne, lumTwo) + 0.05) /
 		(Math.min(lumOne, lumTwo) + 0.05)
 	);
+}
+
+// APCA-W3 0.0.98G-4g constants (Myndex SAPC-APCA, apca-w3 package)
+const APCA = {
+	mainTRC: 2.4,
+	rCo: 0.2126729,
+	gCo: 0.7151522,
+	bCo: 0.072175,
+	normBG: 0.56,
+	normTXT: 0.57,
+	revTXT: 0.62,
+	revBG: 0.65,
+	blkThrs: 0.022,
+	blkClmp: 1.414,
+	scale: 1.14,
+	loOffset: 0.027,
+	loClip: 0.1,
+	deltaYmin: 0.0005,
+};
+
+function apcaY(r: number, g: number, b: number): number {
+	const y =
+		APCA.rCo * Math.pow(r / 255, APCA.mainTRC) +
+		APCA.gCo * Math.pow(g / 255, APCA.mainTRC) +
+		APCA.bCo * Math.pow(b / 255, APCA.mainTRC);
+	return y > APCA.blkThrs
+		? y
+		: y + Math.pow(APCA.blkThrs - y, APCA.blkClmp);
+}
+
+type Channels = readonly [number, number, number];
+
+/** APCA lightness contrast Lc, about -108..106; positive is dark text on a light background. Channels 0..255. */
+export function apcaContrast(text: Channels, background: Channels): number {
+	const txt = apcaY(...text);
+	const bg = apcaY(...background);
+	if (Math.abs(bg - txt) < APCA.deltaYmin) return 0;
+	if (bg > txt) {
+		const sapc =
+			(Math.pow(bg, APCA.normBG) -
+				Math.pow(txt, APCA.normTXT)) *
+			APCA.scale;
+		return sapc < APCA.loClip ? 0 : (sapc - APCA.loOffset) * 100;
+	}
+	const sapc =
+		(Math.pow(bg, APCA.revBG) - Math.pow(txt, APCA.revTXT)) *
+		APCA.scale;
+	return sapc > -APCA.loClip ? 0 : (sapc + APCA.loOffset) * 100;
 }
 
 export function contrastText(hex: string): string {

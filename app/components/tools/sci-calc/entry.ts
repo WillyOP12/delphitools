@@ -31,7 +31,6 @@ export const functionsWide = [
 export const keyIds = new Set([...digits, ...functionsNarrow].flat());
 /** Key height over width the arrangement aims for. */
 const keyAspect = 0.7;
-export const minimumKeyHeight = 36;
 /** Key height the type is set for; taller keys scale it up to half again. */
 export const typeHeight = 58;
 
@@ -179,9 +178,13 @@ export function printfG(value: number, precision: number): string {
 	return trimmed(value.toFixed(precision - 1 - exponent));
 }
 
-/** The view model's formatNumber: ten figures, an exponent past 1e15 or under 1e-10. */
-export function formatNumber(value: number): string {
+/** The view model's formatNumber: ten figures, an exponent past 1e15 or under 1e-10. A number of `figures` replaces both; 0 counts as 1, as in `%g`. */
+export function formatNumber(
+	value: number,
+	figures: number | 'auto' = 'auto',
+): string {
 	if (value === 0) return '0';
+	if (figures !== 'auto') return printfG(value, Math.max(1, figures));
 	const size = Math.abs(value);
 	return size >= 1e15 || size < 1e-10
 		? printfG(value, 6)
@@ -476,16 +479,17 @@ function trig(toRadians: (x: number) => number) {
 	};
 }
 
+/** sin, cos, tan and their inverses in degrees, for a mathjs scope */
+export const degreeTrig = {
+	...trig(degrees),
+	asin: (x: number) => radians(Math.asin(x)),
+	acos: (x: number) => radians(Math.acos(x)),
+	atan: (x: number) => radians(Math.atan(x)),
+};
+
 function scope(mode: AngleMode): Record<string, (...x: number[]) => number> {
-	const base = { log: Math.log10, ln: Math.log, root };
-	if (mode === 'rad') return { ...base, ...trig((x) => x) };
-	return {
-		...base,
-		...trig(degrees),
-		asin: (x) => radians(Math.asin(x)),
-		acos: (x) => radians(Math.acos(x)),
-		atan: (x) => radians(Math.atan(x)),
-	};
+	const angles = mode === 'rad' ? trig((x) => x) : degreeTrig;
+	return { log: Math.log10, ln: Math.log, root, ...angles };
 }
 
 /** An answer as it sits in the expression: shown rounded at `at`, worth `value`. */

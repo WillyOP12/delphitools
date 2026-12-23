@@ -15,7 +15,6 @@ circle-flags@2.8.3: MIT
 color-name-list@14.47.0: MIT
 crayon-css@0.9.1: MIT
 dexie@4.4.4: Apache-2.0
-ember-click-outside@6.1.1: MIT
 ember-route-template@1.0.3: MIT
 ember-truth-helpers@5.0.0: MIT
 exifr@7.1.3: MIT
@@ -70,6 +69,9 @@ Hyphenation patterns, German reformed orthography (Deutschsprachige Trennmusterm
 ## Images
 
 "Losta classification yard 1" by Sergeev Pavel, 2009, Wikimedia Commons (https://commons.wikimedia.org/wiki/File:Losta_classification_yard_1.jpg): CC0-1.0
+"Mont de Sëuc ududa dal Dialer" by Wolfgang Moroder, Wikimedia Commons (https://commons.wikimedia.org/wiki/File:Mont_de_S%C3%ABuc_ududa_dal_Dialer.jpg), cropped: CC BY-SA 3.0
+Brand logos in the crop factor calculator (Simple Icons 16.41.0): CC0-1.0
+Canon, Hasselblad and OM System logos (Wikimedia Commons: Canon_wordmark.svg, Hasselblad_Logo.svg, OMDS_OM-System-Logo.svg): public domain
 
 # Build and Test
 
@@ -80,7 +82,6 @@ Hyphenation patterns, German reformed orthography (Deutschsprachige Trennmusterm
 @babel/runtime@7.29.7: MIT
 @ember/app-tsconfig@2.0.0: MIT
 @ember/optional-features@3.0.0: MIT
-@ember/string@4.0.1: MIT
 @ember/test-helpers@5.4.3: (MIT OR Apache-2.0)
 @ember/test-waiters@4.1.2: MIT
 @embroider/compat@4.1.22: MIT

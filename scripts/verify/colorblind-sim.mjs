@@ -1,6 +1,6 @@
 // the canon colour blindness simulator: solid, types, comparison, image modes, paste, drop
 
-import { BASE, launch, visit, check, finish, sleep } from './harness.mjs';
+import { BASE, launch, visit, check, finish, sleep, setSetting } from './harness.mjs';
 
 const { browser, page } = await launch();
 await page
@@ -51,7 +51,7 @@ check('the field shows the colour', s.input === '#E63946', s.input);
 check('the solid is the picture', s.solid);
 check('the solid reads its colour out', /#E63946/i.test(s.reading), s.reading);
 check('three channel sliders', s.sliders === 3, String(s.sliders));
-check('nine simulation types', s.types.length === 9, String(s.types.length));
+check('eight simulation types', s.types.length === 8, String(s.types.length));
 check('deuteranopia selected first, as iOS', s.types[2].pressed === 'true' && s.types.filter((t) => t.pressed === 'true').length === 1);
 check('rows carry severity and the iOS description', s.types[2].detail === 'Full · Green-blind (~1% AMAB)', s.types[2].detail);
 check('normal vision has no severity', s.types[0].detail === 'Full colour vision', s.types[0].detail);
@@ -96,14 +96,14 @@ const grey = s.panes[1].background.match(/\d+/g).slice(0, 3);
 check('achromatopsia paints grey', grey[0] === grey[1] && grey[1] === grey[2], s.panes[1].background);
 
 // header notation reaches strip, rows and panes
-await page.evaluate(() => localStorage.setItem('colour-notation', 'hsv'));
+await setSetting(page, 'colour.notation', 'hsv');
 await visit(page, '/tools/colorblind-sim?cbsColour=%23e63946&cbsType=1');
 s = await state();
 check('the header notation reaches the strip', s.strip.startsWith('hsv('), s.strip);
 check('and the rows', s.types.every((t) => t.value.startsWith('hsv(')), s.types[1].value);
 check('and the panes', s.panes.every((p) => p.value.startsWith('hsv(')), s.panes[0].value);
 check('?cbsType picks the type', s.types[1].pressed === 'true');
-await page.evaluate(() => localStorage.removeItem('colour-notation'));
+await setSetting(page, 'colour.notation', undefined);
 
 // the strip copies
 await page.click('.canon-colour-strip-single');
@@ -167,11 +167,11 @@ const loaded = await page.evaluate(() => ({
 }));
 check('a paste anywhere loads the image', loaded.title === 'pair.png' && loaded.detail === '200 × 100', `${loaded.title} ${loaded.detail}`);
 check('the compare is a named slider', loaded.role === 'slider' && loaded.label === 'Original, Protanopia', loaded.label);
-check('rows show thumbnails, no values', loaded.thumbs === 9 && loaded.values === 0, String(loaded.thumbs));
+check('rows show thumbnails, no values', loaded.thumbs === 8 && loaded.values === 0, String(loaded.thumbs));
 check('Download is ready', loaded.download === false);
 check('the download names what it saves', loaded.downloadText === 'Download colourblind image', loaded.downloadText);
 
-// simulated pixels: protanopia turns pure red to #918e00
+// protanopia red: #6d5f00
 const pixel = await page.evaluate(async () => {
 	const img = document.querySelector('.canon-image-compare-after img');
 	await img.decode();
@@ -182,7 +182,7 @@ const pixel = await page.evaluate(async () => {
 	context.drawImage(img, 0, 0);
 	return [...context.getImageData(10, 10, 1, 1).data].slice(0, 3);
 });
-check('protanopia applies the web matrix', pixel.join(',') === '145,142,0', pixel.join(','));
+check('protanopia applies the web matrix', pixel.join(',') === '109,95,0', pixel.join(','));
 
 // keyboard on the compare
 await page.focus('.canon-image-compare');
@@ -305,13 +305,11 @@ const tabFill = () =>
 		sheet: getComputedStyle(document.querySelector('.dt-sheet')).backgroundColor,
 	}));
 await page.setViewport({ width: 2200, height: 1100 });
-await page.evaluate(() =>
-	localStorage.setItem('dt-canon-expanded', JSON.stringify(['colorblind-sim'])),
-);
+await setSetting(page, 'ui.canonExpanded', ['colorblind-sim']);
 await visit(page, '/tools/colorblind-sim');
 let fill = await tabFill();
 check('expanded, the tab matches the picture', fill.tab === fill.picture, `${fill.tab} ${fill.picture}`);
-await page.evaluate(() => localStorage.setItem('dt-canon-expanded', '[]'));
+await setSetting(page, 'ui.canonExpanded', []);
 await visit(page, '/tools/colorblind-sim');
 fill = await tabFill();
 check('in the column, the tab matches the sheet', fill.tab === fill.sheet, `${fill.tab} ${fill.sheet}`);

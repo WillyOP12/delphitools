@@ -25,14 +25,17 @@ import { stem } from 'delphicanon/lib/files';
 import { IconSvg } from 'delphitools-v2/components/icon';
 import { drawnSample } from 'delphitools-v2/components/tools/image-compressor/sample';
 import DitherTiles, {
+	is,
 	type DitherPreviews,
 } from 'delphitools-v2/components/tools/media/dither-tiles';
 import Drop from 'delphitools-v2/components/tools/media/drop';
 import { JobProgress } from 'delphitools-v2/components/tools/media/job';
+import type { JobOutcome } from 'delphitools-v2/lib/job-notify';
 import Slot from 'delphitools-v2/components/tools/media/slot';
 import { decodeImage } from 'delphitools-v2/lib/decode-image';
 import type { DitherAlgorithm } from 'delphitools-v2/lib/dither';
 import { downloadBlob } from 'delphitools-v2/lib/download';
+import { outputFileName } from 'delphitools-v2/lib/output-prefs';
 import { downloadIcon, passAlong } from 'delphitools-v2/lib/flow-hooks';
 import { formatBytes } from 'delphitools-v2/lib/image-compress';
 import filePaste from 'delphitools-v2/modifiers/file-paste';
@@ -86,7 +89,6 @@ interface Result {
 	height: number;
 }
 
-const is = (a: unknown, b: unknown) => a === b;
 const last = (index: number, list: unknown[]) => index === list.length - 1;
 const screenIndex = (screen: Screen) => SCREENS.indexOf(screen);
 const dpiIndex = (dpi: number) => DPIS.indexOf(dpi);
@@ -144,6 +146,7 @@ export default class RisoSeparator extends Component {
 	@tracked progress?: number;
 	@tracked exporting = false;
 	@tracked exportProgress?: number;
+	@tracked exportOutcome: JobOutcome = 'cancelled';
 	@tracked choosing = false;
 	/** The ink dialog shows the custom colour instead of the swatches. */
 	@tracked customising = false;
@@ -168,6 +171,7 @@ export default class RisoSeparator extends Component {
 		this.#worker.onmessage = this.#receive;
 		this.#worker.onerror = () => {
 			this.busy = false;
+			this.exportOutcome = 'failed';
 			this.exporting = false;
 			this.failed = true;
 		};
@@ -245,12 +249,13 @@ export default class RisoSeparator extends Component {
 			this.progress = undefined;
 		} else if (data.type === 'exported') {
 			if (data.id !== this.#export || !this.source) return;
+			this.exportOutcome = 'done';
 			this.exporting = false;
 			downloadBlob(
 				new Blob([data.zip], {
 					type: 'application/zip',
 				}),
-				`${this.source.stem}-riso.zip`,
+				outputFileName(this.source.stem, 'riso', 'zip'),
 			);
 		} else if (data.type === 'previews') {
 			// a newer run brings its own
@@ -262,7 +267,10 @@ export default class RisoSeparator extends Component {
 		} else if (data.id === this.#render) {
 			this.busy = this.#timer !== 0;
 			this.failed = true;
-		} else if (data.id === this.#export) this.exporting = false;
+		} else if (data.id === this.#export) {
+			this.exportOutcome = 'failed';
+			this.exporting = false;
+		}
 	};
 
 	#queue(delay = DEBOUNCE) {
@@ -499,6 +507,7 @@ export default class RisoSeparator extends Component {
 	download = () => {
 		if (this.saveDisabled) return;
 		this.#export = ++this.#next;
+		this.exportOutcome = 'cancelled';
 		this.exporting = true;
 		this.exportProgress = 0;
 		this.#post({
@@ -983,6 +992,7 @@ export default class RisoSeparator extends Component {
 					{{#if this.exporting}}
 						<JobProgress
 							@progress={{this.exportProgress}}
+							@outcome={{this.exportOutcome}}
 							@onCancel={{this.cancel}}
 						/>
 					{{else}}

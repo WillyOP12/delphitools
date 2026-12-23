@@ -1,6 +1,10 @@
 import { parse, type Node } from 'delphicanon/lib/math/node';
 import { Expression } from 'delphicanon/lib/math/expression';
 import { parseHex, takesBlackInk } from 'delphicanon/lib/colour';
+import {
+	degreeTrig,
+	type AngleMode,
+} from 'delphitools-v2/components/tools/sci-calc/entry';
 
 export interface Plane {
 	xMin: number;
@@ -29,10 +33,19 @@ export const trig: Plane = {
 	yMin: -4,
 	yMax: 4,
 };
+export const trigDegrees: Plane = { xMin: -360, xMax: 360, yMin: -4, yMax: 4 };
 export const decimal: Plane = { xMin: -1, xMax: 1, yMin: -1, yMax: 1 };
 
 export const spanX = (p: Plane) => p.xMax - p.xMin;
 export const spanY = (p: Plane) => p.yMax - p.yMin;
+
+/** x per x of the other angle mode, going into `to`. */
+export const angleScale = (to: AngleMode) =>
+	to === 'deg' ? 180 / Math.PI : Math.PI / 180;
+
+export function scaledX(p: Plane, factor: number): Plane {
+	return { ...p, xMin: p.xMin * factor, xMax: p.xMax * factor };
+}
 
 /** x from -10 to 10, y around 0 at the same scale. */
 export function square(size: Size): Plane {
@@ -96,12 +109,6 @@ export function blend(a: Plane, b: Plane, t: number): Plane {
 	const sy = (spanY(a) * Math.pow(spanY(b) / spanY(a), t)) / 2;
 	return { xMin: x - sx, xMax: x + sx, yMin: y - sy, yMax: y + sy };
 }
-
-export const samePlane = (a: Plane, b: Plane) =>
-	a.xMin === b.xMin &&
-	a.xMax === b.xMax &&
-	a.yMin === b.yMin &&
-	a.yMax === b.yMax;
 
 /** The web tool's curve colours, with the ink that reads on each. */
 export const palette = [
@@ -210,6 +217,7 @@ const unary = new Set([
 	'acos',
 	'atan',
 	'asec',
+	'acot',
 	'acsc',
 	'sinh',
 	'cosh',
@@ -233,9 +241,8 @@ const binary: Record<string, string> = {
 	log: 'log',
 };
 
-// mathjs differs from iOS MathExpression: its acot is atan(1/x), its mod floors
+// mathjs differs from iOS MathExpression: its acot is atan(1/x) (scope below), its mod floors
 const rewrites: Record<string, (args: string[]) => string | undefined> = {
-	acot: ([a, more]) => (more ? undefined : `(pi/2-atan(${a}))`),
 	mod: ([a, b, more]) =>
 		b && !more ? `(${a}-${b}*fix(${a}/${b}))` : undefined,
 };
@@ -337,16 +344,38 @@ export function loadMathjs(): Promise<void> {
 	return mathjsLoad;
 }
 
+const radianScope = {
+	acot: (v: number) => Math.PI / 2 - Math.atan(v),
+};
+
+const { sin, cos, tan, asin, acos, atan } = degreeTrig;
+const degreeScope = {
+	...degreeTrig,
+	sec: (v: number) => 1 / cos(v),
+	csc: (v: number) => 1 / sin(v),
+	cot: (v: number) => 1 / tan(v),
+	asec: (v: number) => acos(1 / v),
+	acsc: (v: number) => asin(1 / v),
+	acot: (v: number) => 90 - atan(v),
+};
+
 /** A compiled curve; null before mathjs loads or for text that does not compile. */
-export function createEvaluator(expression: string): Evaluator | null {
+export function createEvaluator(
+	expression: string,
+	mode: AngleMode = 'rad',
+): Evaluator | null {
 	if (!compileExpression || !expression.trim()) return null;
+	const scope = {
+		...(mode === 'deg' ? degreeScope : radianScope),
+		x: 0,
+	};
 	try {
 		const compiled = compileExpression(expression);
 		return (x: number) => {
+			scope.x = x;
 			try {
-				const result: unknown = compiled.evaluate({
-					x,
-				});
+				const result: unknown =
+					compiled.evaluate(scope);
 				return typeof result === 'number'
 					? result
 					: NaN;
@@ -361,8 +390,11 @@ export function createEvaluator(expression: string): Evaluator | null {
 
 const plain = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i;
 
-/** A typed number: decimal comma accepted, and a constant expression such as `pi/2` or `-2e`. */
-export function number(text: string): number | undefined {
+/** A typed number: decimal comma accepted, and a constant expression such as `pi/2` or `-2e`; trig in it follows `mode`. */
+export function number(
+	text: string,
+	mode: AngleMode = 'rad',
+): number | undefined {
 	const t = text.trim().replaceAll(minus, '-');
 	const comma = t.replace(',', '.');
 	if (plain.test(comma)) return Number(comma);
@@ -370,7 +402,7 @@ export function number(text: string): number | undefined {
 	const node = parse(t);
 	const source = node ? emit(node) : undefined;
 	if (!source || /\bx\b/.test(source)) return undefined;
-	const value = createEvaluator(source)?.(0);
+	const value = createEvaluator(source, mode)?.(0);
 	return value !== undefined && Number.isFinite(value)
 		? value
 		: undefined;

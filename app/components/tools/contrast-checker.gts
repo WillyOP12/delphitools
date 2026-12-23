@@ -32,13 +32,18 @@ import { solidSpaces, type SolidPoint } from 'delphicanon/lib/colour-space';
 import { springEasing } from 'delphicanon/lib/motion';
 import { IconSvg } from 'delphitools-v2/components/icon';
 import { colourFromQuery } from 'delphitools-v2/lib/colour-query';
-import { getColourName } from 'delphitools-v2/lib/colour-names';
+import { getSetting } from 'delphitools-v2/lib/settings/store';
+import { closestNamer, colourNamer } from 'delphitools-v2/lib/colour-names';
 import type ColourNotationService from 'delphitools-v2/services/colour-notation';
 import {
 	kitFormat,
 	readColour,
 } from 'delphitools-v2/components/tools/colour-atlas/atlas';
 import {
+	apcaScore,
+	apcaTargets,
+	lcFigure,
+	lightness,
 	pair,
 	suggest,
 	swatch,
@@ -53,6 +58,7 @@ import {
 	type Pair,
 } from 'delphitools-v2/components/tools/contrast-checker/network';
 import {
+	ApcaReadout,
 	Lamps,
 	Scale,
 } from 'delphitools-v2/components/tools/contrast-checker/verdict';
@@ -73,8 +79,6 @@ const sidebarWidth = 400;
 const collapsedBand = 104;
 
 const wellsStyle = htmlSafe(`--contrast-well-spring: ${springEasing(0.8)}`);
-
-const closestName = (colour: Rgb) => getColourName(hex(colour));
 
 function launchFlags(search: string) {
 	const query = new URLSearchParams(search);
@@ -176,6 +180,10 @@ export default class ContrastChecker extends Component {
 		return this.network ? 1 : 0;
 	}
 
+	hexText(colour: Rgb) {
+		return this.colourNotation.formatIn(hex(colour), 'hex');
+	}
+
 	get pickedText() {
 		return this.colourNotation.format(hex(this.edited));
 	}
@@ -183,7 +191,7 @@ export default class ContrastChecker extends Component {
 	get rows() {
 		return this.colours.map((colour, index) => ({
 			index,
-			hex: hex(colour),
+			hex: this.hexText(colour),
 			swatch: swatch(colour),
 			selected: index === this.picked,
 		}));
@@ -260,6 +268,18 @@ export default class ContrastChecker extends Component {
 		return contrastRatio(this.foreground, this.background);
 	}
 
+	get apca() {
+		return getSetting('colour.contrastMethod') === 'apca';
+	}
+
+	get lc() {
+		return lightness(this.foreground, this.background);
+	}
+
+	get lcText() {
+		return this.apca ? lcFigure(this.lc) : undefined;
+	}
+
 	get animated() {
 		return this.state.animated;
 	}
@@ -296,42 +316,45 @@ export default class ContrastChecker extends Component {
 			},
 		].map((well) => ({
 			...well,
-			hex: hex(well.colour),
+			hex: this.hexText(well.colour),
 			swatch: swatch(well.colour),
 			selected: well.background === this.editsBackground,
 		}));
 	}
 
 	get suggestions(): Suggestion[] {
-		const { foreground, background } = this;
-		return targets.map((target) => {
+		const { foreground, background, apca } = this;
+		const score = apca ? apcaScore : contrastRatio;
+		const measure = (text: Rgb, ground: Rgb) =>
+			apca
+				? `Lc ${lcFigure(lightness(text, ground))}`
+				: `${contrastFigure(contrastRatio(text, ground))}:1`;
+		return (apca ? apcaTargets : targets).map((target) => {
 			const candidate = suggest(
 				target,
 				foreground,
 				background,
+				score,
 			);
-			const [moving, fixed] = target.background
-				? [background, foreground]
-				: [foreground, background];
-			const shown = candidate ?? moving;
+			const shown =
+				candidate ??
+				(target.background ? background : foreground);
 			const met =
-				contrastRatio(foreground, background) >=
-				target.ratio;
+				score(foreground, background) >= target.ratio;
+			const [text, ground] = target.background
+				? [foreground, shown]
+				: [shown, background];
 			return {
 				target,
 				candidate,
-				foreground: target.background
-					? foreground
-					: shown,
-				background: target.background
-					? shown
-					: background,
+				foreground: text,
+				background: ground,
 				title: target.background
 					? 'Background'
 					: 'Foreground',
-				detail: `${target.level} · ${hex(shown)}`,
+				detail: `${target.level} · ${this.hexText(shown)}`,
 				ratio: candidate
-					? `${contrastFigure(contrastRatio(candidate, fixed))}:1`
+					? measure(text, ground)
 					: met
 						? '✓'
 						: '—',
@@ -427,6 +450,8 @@ export default class ContrastChecker extends Component {
 						@foreground={{this.foreground}}
 						@background={{this.background}}
 						@ratio={{this.ratio}}
+						@figure={{this.lcText}}
+						@unit="Lc"
 						@animated={{this.animated}}
 					/>
 				</CanonCanvas>
@@ -666,11 +691,13 @@ export default class ContrastChecker extends Component {
 							@showsWhole={{this.state.showsWhole}}
 							@marks={{this.marks}}
 							@onChange={{this.pick}}
-							@closestName={{closestName}}
+							@closestName={{(closestNamer
+							)}}
 						/>
 						<CanonColourStrip
 							@colour={{this.edited}}
-							@nameOf={{getColourName}}
+							@nameOf={{(colourNamer
+							)}}
 							@format={{this.format}}
 						/>
 					</div>
@@ -687,16 +714,31 @@ export default class ContrastChecker extends Component {
 						<Network
 							@colours={{this.colours}}
 							@focus={{this.focus}}
+							@apca={{this.apca}}
 							@onFocus={{this.focusPair}}
 						/>
 					</CanonRows>
 				{{else}}
 					<CanonRows @framed={{true}}>
-						<CanonHeading
-							@text="Contrast ratio"
-						/>
-						<Scale @ratio={{this.ratio}} />
-						<Lamps @ratio={{this.ratio}} />
+						{{#if this.apca}}
+							<ApcaReadout
+								@lc={{this.lc}}
+								@ratio={{this.ratio}}
+								@foreground={{this.foreground}}
+								@background={{this.background}}
+								@onSwap={{this.flip}}
+							/>
+						{{else}}
+							<CanonHeading
+								@text="Contrast ratio"
+							/>
+							<Scale
+								@ratio={{this.ratio}}
+							/>
+							<Lamps
+								@ratio={{this.ratio}}
+							/>
+						{{/if}}
 					</CanonRows>
 					<CanonRows @framed={{true}}>
 						<CanonHeading

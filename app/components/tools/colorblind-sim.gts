@@ -23,11 +23,11 @@ import CanonRow from 'delphicanon/components/canon-row';
 import CanonRows from 'delphicanon/components/canon-rows';
 import CanonSegmented from 'delphicanon/components/canon-segmented';
 import CanonSplit from 'delphicanon/components/canon-split';
-import { hex, parseHex, takesBlackInk, type Rgb } from 'delphicanon/lib/colour';
+import { hex, parseHex, takesBlackInk } from 'delphicanon/lib/colour';
 import { stem } from 'delphicanon/lib/files';
 import { IconSvg } from 'delphitools-v2/components/icon';
 import Slot from 'delphitools-v2/components/tools/media/slot';
-import { getColourName } from 'delphitools-v2/lib/colour-names';
+import { closestNamer } from 'delphitools-v2/lib/colour-names';
 import {
 	MATRICES,
 	simulateHex,
@@ -36,6 +36,7 @@ import {
 import { decodeImage } from 'delphitools-v2/lib/decode-image';
 import { downloadUrl } from 'delphitools-v2/lib/download';
 import { downloadIcon } from 'delphitools-v2/lib/flow-hooks';
+import { outputFileName } from 'delphitools-v2/lib/output-prefs';
 import filePaste, { matchesAccept } from 'delphitools-v2/modifiers/file-paste';
 import type ColourNotationService from 'delphitools-v2/services/colour-notation';
 import { readColour } from 'delphitools-v2/components/tools/colour-atlas/atlas';
@@ -54,9 +55,10 @@ const views = ['Split', 'Side by side'];
 const maxEdge = 2048;
 const thumbEdge = 160;
 
-const closestName = (colour: Rgb) => getColourName(hex(colour));
-
 const Trash = <template><IconSvg @name="trash-2" /></template>;
+export const simulationName = (file: string, type: string) =>
+	outputFileName(stem(file), type, 'png');
+
 const Save = <template><IconSvg @name={{(downloadIcon)}} /></template>;
 
 const keepPaste = (event: Event) => event.stopPropagation();
@@ -362,7 +364,7 @@ export default class ColorblindSim extends Component {
 		if (source && result)
 			downloadUrl(
 				result,
-				`${stem(source.name)}-${this.selected}.png`,
+				simulationName(source.name, this.selected),
 			);
 	};
 
@@ -452,7 +454,8 @@ export default class ColorblindSim extends Component {
 								@showsWhole={{this.state.showsWhole}}
 								@vision={{this.vision}}
 								@onChange={{this.state.pick}}
-								@closestName={{closestName}}
+								@closestName={{(closestNamer
+								)}}
 							/>
 							<NotationStrip
 								@hex={{this.hex}}

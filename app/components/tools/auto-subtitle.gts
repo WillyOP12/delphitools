@@ -25,7 +25,6 @@ import { peakBuckets } from 'delphitools-v2/components/tools/media/frames';
 import LanguagePick from 'delphitools-v2/components/tools/auto-subtitle/language-pick';
 import Picture from 'delphitools-v2/components/tools/auto-subtitle/picture';
 import {
-	MIME,
 	altered,
 	failure,
 	output,
@@ -43,6 +42,7 @@ import {
 import { downloadText } from 'delphitools-v2/lib/download';
 import { downloadIcon, passAlong } from 'delphitools-v2/lib/flow-hooks';
 import {
+	MIME,
 	parseSubtitles,
 	type Cue,
 	type SubtitleFormat,
@@ -52,7 +52,13 @@ import {
 	VIDEO_ACCEPT,
 	acceptAttr,
 } from 'delphitools-v2/lib/tools';
-import { MODELS, transcribe, type Mode } from 'delphitools-v2/lib/transcribe';
+import {
+	LANGUAGES,
+	MODELS,
+	transcribe,
+	type Mode,
+} from 'delphitools-v2/lib/transcribe';
+import { getSetting } from 'delphitools-v2/lib/settings/store';
 import { bandHeight } from 'delphitools-v2/components/tools/media/strips';
 import './media/media.css';
 import './auto-subtitle/auto-subtitle.css';
@@ -94,6 +100,11 @@ const MODEL_ROWS = MODES.map((id, index) => ({
 	size: `${MODELS[id].sizeMb[device()]} MB`,
 }));
 
+const startLanguage = () => {
+	const code = getSetting('tools.whisperLanguage');
+	return LANGUAGES.some((language) => language.code === code) ? code : '';
+};
+
 const flag = (query: URLSearchParams, key: string) => {
 	const value = Number(query.get(key));
 	return query.has(key) && Number.isInteger(value) ? value : undefined;
@@ -107,8 +118,8 @@ export default class AutoSubtitleTool extends Component {
 	@tracked duration = 0;
 	@tracked detail = '';
 	@tracked mode: Mode = 'reasonable';
-	@tracked language = '';
-	@tracked target: SubtitleFormat = 'srt';
+	@tracked language = startLanguage();
+	@tracked target: SubtitleFormat = getSetting('tools.subtitleFormat');
 	@tracked busy = false;
 	@tracked percent = 0;
 	@tracked problem: Failure = '';
@@ -125,6 +136,8 @@ export default class AutoSubtitleTool extends Component {
 	constructor(owner: Owner, args: object) {
 		super(owner, args);
 		const query = new URLSearchParams(window.location.search);
+		// a stored 'accurate' asks for the download like a hand pick
+		this.pickMode(MODES.indexOf(getSetting('tools.whisperModel')));
 		const mode = MODES[flag(query, 'asMode') ?? -1];
 		if (mode) this.mode = mode;
 		const format = FORMATS[flag(query, 'asFormat') ?? -1];
@@ -135,7 +148,7 @@ export default class AutoSubtitleTool extends Component {
 			this.original = cues;
 			this.finished = true;
 		}
-		this.warning = query.get('asOffer') === 'yes';
+		if (query.get('asOffer') === 'yes') this.warning = true;
 		const sample = query.get('asSample');
 		if (sample?.startsWith('/') && !sample.startsWith('//'))
 			void this.#fetchSample(sample);

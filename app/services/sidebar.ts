@@ -2,6 +2,7 @@ import Service, { service } from '@ember/service';
 import type Owner from '@ember/owner';
 import type RouterService from '@ember/routing/router-service';
 import { tracked } from '@glimmer/tracking';
+import { getSetting } from 'delphitools-v2/lib/settings/store';
 import { shortcutKey } from 'delphitools-v2/lib/shortcut-key';
 import type BreakpointService from 'delphitools-v2/services/breakpoint';
 
@@ -26,7 +27,9 @@ export default class SidebarService extends Service {
 		const stored = new RegExp(
 			`(?:^|;\\s*)${COOKIE}=(true|false)`,
 		).exec(document.cookie);
-		this.wideOpen = stored?.[1] !== 'false';
+		this.wideOpen =
+			!getSetting('drawer.remember') ||
+			stored?.[1] !== 'false';
 
 		// the first transition can finish before this service exists
 		const { pathname, search } = window.location;
@@ -56,7 +59,8 @@ export default class SidebarService extends Service {
 	setOpen = (open: boolean) => {
 		this.wideOpen =
 			this.breakpoint.current === 'mobile' ? !open : open;
-		document.cookie = `${COOKIE}=${this.wideOpen}; path=/; max-age=${COOKIE_MAX_AGE}`;
+		if (getSetting('drawer.remember'))
+			document.cookie = `${COOKIE}=${this.wideOpen}; path=/; max-age=${COOKIE_MAX_AGE}`;
 	};
 
 	#onRouteChange = () => {

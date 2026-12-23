@@ -11,8 +11,13 @@ import AppSidebar from 'delphitools-v2/components/app-sidebar';
 import AppTab from 'delphitools-v2/components/app-tab';
 import BandTape, { TapeShuffle } from 'delphitools-v2/components/band-tape';
 import ColourNotationSelector from 'delphitools-v2/components/colour-notation-selector';
+import FavouriteStar from 'delphitools-v2/components/favourite-star';
 import FlowState from 'delphitools-v2/components/flow-state';
-import MagazineOverlay from 'delphitools-v2/components/magazine/overlay';
+import type MagazineService from 'delphitools-v2/services/magazine';
+import type PanesService from 'delphitools-v2/services/panes';
+import SettingsSheet from 'delphitools-v2/components/settings/sheet';
+import SettingsScanner from 'delphitools-v2/components/settings-scanner';
+import ShortcutSheet from 'delphitools-v2/components/shortcut-sheet';
 import { IconSvg } from 'delphitools-v2/components/icon';
 import {
 	CANON_KIT_ID,
@@ -32,6 +37,8 @@ export default class ApplicationTemplate extends Component {
 	@service declare flow: FlowService;
 	@service declare sidebar: SidebarService;
 	@service declare theme: ThemeService;
+	@service declare magazine: MagazineService;
+	@service declare panes: PanesService;
 
 	get isBare() {
 		return [
@@ -72,6 +79,10 @@ export default class ApplicationTemplate extends Component {
 				icon: 'layout-grid',
 			}
 		);
+	}
+
+	get tool() {
+		return this.toolId ? getToolById(this.toolId) : undefined;
 	}
 
 	get showsNotation() {
@@ -131,6 +142,12 @@ export default class ApplicationTemplate extends Component {
 							<ColourNotationSelector
 							/>
 						{{/if}}
+						{{#if this.tool}}
+							<FavouriteStar
+								class="dt-bar-pref"
+								@tool={{this.tool}}
+							/>
+						{{/if}}
 						<CanonButton
 							class="dt-bar-pref"
 							@kind="cell"
@@ -167,6 +184,17 @@ export default class ApplicationTemplate extends Component {
 				</div>
 			</div>
 		{{/if}}
-		<MagazineOverlay />
+		{{#if this.panes.settings}}
+			<SettingsSheet />
+		{{/if}}
+		{{#if this.panes.scanner}}
+			<SettingsScanner />
+		{{/if}}
+		{{#if this.panes.shortcuts}}
+			<ShortcutSheet />
+		{{/if}}
+		{{#if this.magazine.overlay}}
+			<this.magazine.overlay />
+		{{/if}}
 	</template>
 }

@@ -3,7 +3,9 @@ import { compile } from 'mathjs';
 import { Expression, type Key } from 'delphicanon/lib/math/expression';
 import { pages } from 'delphicanon/lib/math/keypad';
 import { parse } from 'delphicanon/lib/math/node';
+import { GraphView } from 'delphitools-v2/components/tools/graph-calc/view';
 import {
+	angleScale,
 	blend,
 	createEvaluator,
 	curveName,
@@ -19,6 +21,7 @@ import {
 	resized,
 	rowX,
 	runs,
+	scaledX,
 	spread,
 	square,
 	standard,
@@ -26,6 +29,8 @@ import {
 	stepTrace,
 	tickLabel,
 	ticks,
+	trig,
+	trigDegrees,
 	typed,
 	zoomed,
 } from 'delphitools-v2/components/tools/graph-calc/graph';
@@ -552,5 +557,76 @@ module('Unit | Tool | graph-calc', function (hooks) {
 				0.25,
 			),
 		);
+	});
+
+	test('degree mode reads and returns angles in degrees', async function (assert) {
+		await loadMathjs();
+		const deg = (text: string, x: number) =>
+			createEvaluator(plotted(text)!, 'deg')!(x);
+		assert.strictEqual(deg('sin(x)', 30), 0.5);
+		assert.strictEqual(deg('cos(x)', 90), 0);
+		assert.strictEqual(deg('tan(x)', 45), 1);
+		assert.true(same(deg('sec(x)', 60), 2));
+		assert.true(same(deg('csc(x)', 30), 2));
+		assert.true(same(deg('cot(x)', 45), 1));
+		assert.true(same(deg('asin(x)', 0.5), 30));
+		assert.true(same(deg('acos(x)', 0.5), 60));
+		assert.true(same(deg('atan(x)', 1), 45));
+		assert.true(same(deg('asec(x)', 2), 60));
+		assert.true(same(deg('acsc(x)', 2), 30));
+		assert.true(same(deg('acot(x)', 1), 45));
+		assert.true(same(deg('acot(x)', -1), 135));
+		assert.true(same(deg('sinh(x)', 1), Math.sinh(1)));
+		assert.true(same(plot('acot(x)', -1), (3 * Math.PI) / 4));
+	});
+
+	test('degree mode: typed field values take trig in degrees', async function (assert) {
+		await loadMathjs();
+		assert.true(same(number('asin(1)', 'deg')!, 90));
+		assert.true(same(number('sin(30)', 'deg')!, 0.5));
+		assert.true(same(number('asin(1)')!, Math.PI / 2));
+		assert.strictEqual(
+			number('90', 'deg'),
+			90,
+			'a plain number is an x position as typed',
+		);
+		assert.true(
+			same(number('pi', 'deg')!, Math.PI),
+			'constants are not angles',
+		);
+	});
+
+	test('DEG/RAD switch scales x, not y', async function (assert) {
+		await loadMathjs();
+		const deg = scaledX(trig, angleScale('deg'));
+		assert.true(same(deg.xMin, trigDegrees.xMin));
+		assert.true(same(deg.xMax, trigDegrees.xMax));
+		assert.strictEqual(deg.yMin, trig.yMin);
+		assert.strictEqual(deg.yMax, trig.yMax);
+		const back = scaledX(deg, angleScale('rad'));
+		assert.true(same(back.xMin, trig.xMin));
+		assert.true(same(back.xMax, trig.xMax));
+		const x = 1.2;
+		const scaled = x * angleScale('deg');
+		assert.true(
+			same(
+				createEvaluator('sin(x)', 'deg')!(scaled),
+				Math.sin(x),
+			),
+			'the trace stays on the same curve point',
+		);
+	});
+
+	test('a rescale cut short lands on its end', function (assert) {
+		const view = new GraphView();
+		view.plane = trig;
+		view.setTrace(1, false);
+		view.rescale(angleScale('deg'));
+		view.stopMotion();
+		assert.true(same(view.plane.xMax, 360));
+		assert.strictEqual(view.xUnit, 1);
+		assert.true(same(view.trace, 180 / Math.PI));
+		assert.strictEqual(view.traceX, view.trace);
+		view.destroy();
 	});
 });

@@ -36,6 +36,8 @@ import {
 import type CanonToastService from 'delphicanon/services/canon-toast';
 import Icon, { IconSvg } from 'delphitools-v2/components/icon';
 import { downloadBlob } from 'delphitools-v2/lib/download';
+import { getSetting } from 'delphitools-v2/lib/settings/store';
+import { recallInput, rememberInput } from 'delphitools-v2/lib/remember-inputs';
 import { shortcutKey } from 'delphitools-v2/lib/shortcut-key';
 import filePaste from 'delphitools-v2/modifiers/file-paste';
 import stepKeys from 'delphitools-v2/modifiers/step-keys';
@@ -53,6 +55,7 @@ import {
 	drawSample,
 	qrMatrix,
 	qrSheet,
+	utf8Chars,
 	versionOf,
 	type CornerDotType,
 	type CornerSquareType,
@@ -76,7 +79,7 @@ export async function qrDataUrl(
 			width: size,
 			height: size,
 			type: 'svg',
-			data: text,
+			data: utf8Chars(text),
 			margin: 2,
 			qrOptions: { errorCorrectionLevel: 'M' },
 			dotsOptions: { type: 'square', color: '#000000' },
@@ -157,6 +160,10 @@ const CORNER_DOT_STYLES: { value: CornerDotType; label: string }[] = [
 	{ value: 'leaf', label: 'Leaf' },
 	{ value: 'cushion', label: 'Cushion' },
 ];
+
+const known = <T extends string>(styles: { value: T }[], value: string): T =>
+	styles.find((style) => style.value === value)?.value ??
+	styles[0]!.value;
 
 const ERROR_LEVELS: ErrorLevel[] = ['L', 'M', 'Q', 'H'];
 const ERROR_TITLES = [
@@ -269,6 +276,8 @@ const SECURITY_TYPES: { value: SecurityType; label: string }[] = [
 const SECURITY_TITLES = SECURITY_TYPES.map((type) => type.label);
 
 const CHECKING_URL = 'Checking URL...';
+const TOOL_ID = 'qr-genny';
+const STORE_DELAY_MS = 300;
 const VALID_URL = 'Valid URL format';
 const INVALID_URL = 'Invalid URL format';
 const EMPTY_WIFI = 'Enter network details to generate QR code';
@@ -394,9 +403,18 @@ export default class QrGennyTool extends Component {
 	@tracked foreground = '#000000';
 	@tracked background = '#ffffff';
 	@tracked transparent = false;
-	@tracked dotType: DotType = 'square';
-	@tracked cornerSquareType: CornerSquareType = 'square';
-	@tracked cornerDotType: CornerDotType = 'square';
+	@tracked dotType = known(
+		DOT_STYLES,
+		getSetting('tools.qrStyle').dotType,
+	);
+	@tracked cornerSquareType = known(
+		CORNER_SQUARE_STYLES,
+		getSetting('tools.qrStyle').cornerSquareType,
+	);
+	@tracked cornerDotType = known(
+		CORNER_DOT_STYLES,
+		getSetting('tools.qrStyle').cornerDotType,
+	);
 	@tracked errorCorrection: ErrorLevel = 'M';
 	@tracked logo: string | null = null;
 	@tracked logoImage?: Logo;
@@ -440,6 +458,7 @@ export default class QrGennyTool extends Component {
 	});
 
 	#urlTimer?: number;
+	#storeTimer?: number;
 	#timers: number[] = [];
 	#destroyed = false;
 	#undo: Snapshot[] = [];
@@ -452,7 +471,18 @@ export default class QrGennyTool extends Component {
 	constructor(owner: Owner, args: object) {
 		super(owner, args);
 		this.#launch(new URLSearchParams(window.location.search));
+		window.addEventListener('pagehide', this.#flushStore);
+		document.addEventListener('visibilitychange', this.#flushStore);
 		registerDestructor(this, () => {
+			this.#flushStore();
+			window.removeEventListener(
+				'pagehide',
+				this.#flushStore,
+			);
+			document.removeEventListener(
+				'visibilitychange',
+				this.#flushStore,
+			);
 			this.#destroyed = true;
 			window.clearTimeout(this.#urlTimer);
 			this.#timers.forEach((timer) =>
@@ -465,10 +495,11 @@ export default class QrGennyTool extends Component {
 		const kind = Number(query.get('qrKind'));
 		if (MODES[kind]) this.mode = MODES[kind];
 		const text = query.get('qrText');
+		const grow = query.get('qrGrow');
 		if (text !== null) {
 			if (this.mode === 'wifi') this.wifi.ssid = text;
 			else this.content = text;
-		}
+		} else if (!grow) this.content = recallInput(TOOL_ID) ?? '';
 		const password = query.get('qrPassword');
 		if (password !== null) {
 			this.wifi.password = password;
@@ -479,7 +510,6 @@ export default class QrGennyTool extends Component {
 		if (preset) this.#applyStyle(preset);
 		if (query.get('qrInfo')) this.showInfo = true;
 		if (query.get('qrFormat') === '1') this.isSvg = true;
-		const grow = query.get('qrGrow');
 		if (grow) {
 			[...grow].forEach((_, index) =>
 				this.#timers.push(
@@ -526,6 +556,7 @@ export default class QrGennyTool extends Component {
 	#restore(s: Snapshot) {
 		this.mode = s.mode;
 		this.content = s.content;
+		this.#storeNow(s.content);
 		Object.assign(this.wifi, s.wifi);
 		Object.assign(this.vcard, s.vcard);
 		Object.assign(this.event, s.event);
@@ -1007,15 +1038,36 @@ export default class QrGennyTool extends Component {
 		);
 	};
 
+	#storeSoon() {
+		window.clearTimeout(this.#storeTimer);
+		this.#storeTimer = window.setTimeout(
+			this.#flushStore,
+			STORE_DELAY_MS,
+		);
+	}
+
+	#storeNow(value: string) {
+		window.clearTimeout(this.#storeTimer);
+		this.#storeTimer = undefined;
+		rememberInput(TOOL_ID, value);
+	}
+
+	#flushStore = () => {
+		if (this.#storeTimer === undefined) return;
+		this.#storeNow(this.content);
+	};
+
 	setContent = (value: string) => {
 		this.#remember();
 		this.content = value;
+		this.#storeSoon();
 		this.#queueUrlCheck();
 	};
 
 	usePreset = (preset: { value: string }) => {
 		this.#remember();
 		this.content = preset.value;
+		this.#storeNow(preset.value);
 		this.#queueUrlCheck();
 	};
 
